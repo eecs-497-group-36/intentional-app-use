@@ -17,6 +17,8 @@ Then visit <http://localhost:8000>.
 
 See [USER_GUIDE.md](USER_GUIDE.md) for a plain-language walkthrough of every section, Pip's reflection flow, privacy controls, troubleshooting, and the suggested presentation path.
 
+Developers should read [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for architecture, data schemas, extension recipes, debugging instructions, testing strategy, technical debt, and the recommended Git workflow.
+
 ## Presentation flow
 
 1. Start on **Dashboard** as Maya Chen. Compare today, this week, the prior week, apps, categories, and the weekly goal.
