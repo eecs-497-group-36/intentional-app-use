@@ -1,66 +1,67 @@
-# Mindful Minutes — Intentional App Use
+# Kaizen — Screen-time reflection
 
-Mindful Minutes is the EECS 497 Group 36 final project. It is a browser-based reflection tool that helps a user understand sample app and website use, describe why they use an app, set supportive limits, and review whether their time felt worthwhile.
+Kaizen is a mobile-first browser product for making small, sustainable improvements in how people use apps and websites. Screen time is the focus; short reflections help users understand what happened, choose one manageable adjustment, and review what changed.
+
+The product does not read iOS Screen Time, inspect browser history, monitor other apps, or enforce limits. Initial usage history is clearly labeled simulated sample data. Sessions and reflections created in the product are labeled user-entered.
 
 ## Run locally
 
-No installation or third-party packages are required. Run the included Python application server:
+No third-party packages are required.
 
 ```bash
 cd ~/Downloads/eecs497/intentional-app-use
 python3 server.py
 ```
 
-Then visit <http://localhost:8000>.
+Open <http://localhost:8000>.
 
-The server hosts the frontend and stores the simulated application state in SQLite at `.data/mindful_minutes.sqlite3`. If `index.html` is opened directly or served without `server.py`, the frontend automatically falls back to browser `localStorage`.
+The server hosts the frontend and stores state in SQLite at `.data/mindful_minutes.sqlite3`. If the API is unavailable, the browser continues with a `localStorage` fallback.
 
-Run backend tests with:
+## Product areas
+
+- **Today:** daily total, recent-average comparison, intentional/automatic split, limits, quick session logging, daily reflection, and active experiment.
+- **Apps:** editable apps and websites, categories, purposes, concerns, tags, goals, seven-day usage, sessions, and related reflections.
+- **Journal:** dated sessions and reflections with search, app filters, intentional/unplanned filters, editing, and deletion.
+- **Insights:** weekly usage, transparent computed patterns, Kaizen experiments, daily experiment check-ins, outcomes, and weekly reflection.
+- **Settings:** data-source labels, JSON export, sample-data removal, local persistence explanation, and confirmed clearing.
+
+## Main loop
+
+```text
+Notice a screen-time pattern
+          ↓
+Reflect on what was happening
+          ↓
+Choose one small adjustment
+          ↓
+Try it for a few days
+          ↓
+Review what changed
+```
+
+## Test the backend
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-## User documentation
+The suite covers legacy-state migration support, the v4 product schema, validation, SQLite persistence, API health, state save/load, export, audit events, and reset behavior.
 
-See [USER_GUIDE.md](USER_GUIDE.md) for a plain-language walkthrough of every section, Pip's reflection flow, privacy controls, troubleshooting, and the suggested presentation path.
+## Architecture
 
-Developers should read [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for architecture, data schemas, extension recipes, debugging instructions, testing strategy, technical debt, and the recommended Git workflow.
+- `index.html` — accessible application shell and bottom navigation
+- `kaizen.css` — mobile-first visual system and responsive layout
+- `app.js` — state, sample history, calculations, rendering, interactions, migration, local fallback, and API synchronization
+- `server.py` — static server, validated JSON API, SQLite persistence, export, reset, and audit events
+- `assets/pip-panda.png` — Pip, the optional reflection companion
+- `tests/` — backend validation and HTTP integration tests
 
-## Presentation flow
+See [USER_GUIDE.md](USER_GUIDE.md) for product instructions and [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for implementation details.
 
-1. Start on **Dashboard** as Maya Chen. Compare today, this week, the prior week, apps, categories, and the weekly goal.
-2. Switch among the 30 fictional profiles to show very low, typical, work-heavy, social-heavy, uneven, and extreme-use histories.
-3. Open **Apps**, edit TikTok's separate purpose and concern notes, add a custom tag, and edit its limit.
-4. Click **Try check-in** on an app with a limit. Show the optional 30-second pause, skip it, and save a reflection.
-5. Open **Journal** to find or delete the reflection, then **Weekly Review** to connect time, purposes, concerns, and worthwhile check-ins.
-6. Open **Settings** to demonstrate confirmed deletion and **Restore sample data**.
+## Current limitations
 
-## Implementation
-
-The project intentionally preserves the original buildless, single-file structure:
-
-- `index.html` contains semantic HTML, responsive CSS, sample-data generation, charts, and all interactions.
-- `theme.css` adds the warmer plush-inspired visual system, animation, and responsive companion UI.
-- `assets/pip-panda.png` is the original transparent plush panda companion used for check-ins and reflections.
-- Thirty fictional profiles each contain 14 days of simulated records, app purposes, concerns, tags, limits, goals, and preloaded reflections. The suite deliberately spans very low use through extreme all-day use, plus work-, school-, social-, entertainment-, weekday-, and weekend-heavy patterns.
-- CSS bar charts and summaries are derived from the selected profile's records at render time.
-- Changes persist in SQLite through the same-origin API and are also cached under the `mindful_minutes_v3` browser `localStorage` key for offline fallback.
-- HTML output containing user-entered text is escaped before rendering.
-- The standard-library Python backend provides static hosting, JSON API endpoints, SQLite persistence, validation, export, reset, revision tracking, and an audit event log. No third-party packages are required.
-
-### Pip, the reflection companion
-
-Pip is a supportive baby-panda plush character who appears whenever the user reaches a sample limit, takes an optional pause, or records a reflection. Pip uses curious, nonjudgmental language and can be opened at any time from the floating **Check in with Pip** control.
-
-## Privacy and limitations
-
-This project currently uses simulated sample data. It does **not** monitor a phone, block apps, read browser history, connect to accounts, request device permissions, scrape websites, or send notifications. A “limit reached” event is a user-triggered sample interaction. The local backend has no production authentication or multi-user authorization and should not be exposed directly to the public internet.
-
-The intentional-use percentage is simply the share of the current week's self-reported reflections marked **Yes** or **Somewhat** worthwhile. It is explained in the interface and is not clinical or validated. Data is local to one browser and is not synchronized. Clearing browser storage removes any changes; **Restore sample data** returns the original seeded state.
-
-## Implementation challenges resolved
-
-- Kept the experience honest while still making the limit interaction tangible by labeling usage records and limit events as simulated.
-- Made a data-rich dashboard work without chart dependencies by deriving CSS charts from the same records used by the journal and review.
-- Made presentations repeatable with seeded profiles, preloaded reflections, confirmation dialogs, and one-click sample-data restoration.
+- All automatic-looking usage history is simulated; real sessions must be entered by the user.
+- Limits are reflective cues, not enforcement.
+- The backend is local and has no accounts, authentication, cloud sync, or multi-user authorization.
+- The local server should not be exposed directly to the public internet.
+- Frontend browser automation is not yet part of the repository test suite.

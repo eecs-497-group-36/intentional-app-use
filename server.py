@@ -38,6 +38,8 @@ def validate_state(state: Any) -> list[str]:
         return ["State must be a JSON object."]
     if not isinstance(state.get("version"), int):
         errors.append("version must be an integer.")
+    if state.get("version") == 4:
+        return errors + validate_v4_state(state)
     selected = state.get("selected")
     profiles = state.get("profiles")
     if not isinstance(selected, str) or not selected:
@@ -87,6 +89,83 @@ def validate_state(state: Any) -> list[str]:
             errors.append("Validation stopped after 50 errors.")
             break
     return errors
+
+
+def validate_v4_state(state: dict[str, Any]) -> list[str]:
+    """Validate the single-user Kaizen screen-time state schema."""
+    errors: list[str] = []
+    user = state.get("user")
+    if not isinstance(user, dict) or not isinstance(user.get("name"), str):
+        errors.append("user.name must be a string.")
+    required_arrays = (
+        "apps", "usage", "sessions", "reflections", "experiments",
+        "dailyReflections", "weeklyReviews",
+    )
+    for field in required_arrays:
+        if not isinstance(state.get(field), list):
+            errors.append(f"{field} must be an array.")
+    apps = state.get("apps", [])
+    if isinstance(apps, list):
+        if len(apps) > 500:
+            errors.append("apps cannot contain more than 500 entries.")
+        app_ids: set[str] = set()
+        for index, app in enumerate(apps):
+            if not isinstance(app, dict):
+                errors.append(f"apps[{index}] must be an object.")
+                continue
+            for field in ("id", "name", "category"):
+                if not isinstance(app.get(field), str) or not app.get(field):
+                    errors.append(f"apps[{index}].{field} must be a non-empty string.")
+            app_id = app.get("id")
+            if isinstance(app_id, str):
+                if app_id in app_ids:
+                    errors.append(f"apps[{index}].id must be unique.")
+                app_ids.add(app_id)
+            limit = app.get("limit", 0)
+            if not isinstance(limit, (int, float)) or limit < 0 or limit > 1440:
+                errors.append(f"apps[{index}].limit must be between 0 and 1440.")
+        validate_records(state.get("usage", []), "usage", app_ids, errors)
+        validate_records(state.get("sessions", []), "sessions", app_ids, errors)
+        validate_records(state.get("reflections", []), "reflections", app_ids, errors)
+    active = state.get("activeSession")
+    if active is not None and not isinstance(active, dict):
+        errors.append("activeSession must be an object or null.")
+    if len(errors) > 50:
+        return errors[:50] + ["Validation stopped after 50 errors."]
+    return errors
+
+
+def validate_records(
+    records: Any, field: str, app_ids: set[str], errors: list[str]
+) -> None:
+    """Validate shared fields for usage, session, and reflection records."""
+    if not isinstance(records, list):
+        return
+    if len(records) > 20000:
+        errors.append(f"{field} exceeds 20,000 records.")
+    for index, record in enumerate(records[:20000]):
+        if not isinstance(record, dict):
+            errors.append(f"{field}[{index}] must be an object.")
+            continue
+        if not isinstance(record.get("id"), str) or not record.get("id"):
+            errors.append(f"{field}[{index}].id must be a non-empty string.")
+        if not isinstance(record.get("date"), str):
+            errors.append(f"{field}[{index}].date must be a string.")
+        app_id = record.get("appId")
+        if not isinstance(app_id, str) or app_id not in app_ids:
+            errors.append(f"{field}[{index}].appId must identify an existing app.")
+        if field == "usage":
+            minutes = record.get("minutes")
+            if not isinstance(minutes, (int, float)) or minutes < 0 or minutes > 1440:
+                errors.append(
+                    f"{field}[{index}].minutes must be between 0 and 1440."
+                )
+        if field == "sessions":
+            minutes = record.get("actualMinutes")
+            if not isinstance(minutes, (int, float)) or minutes < 0 or minutes > 1440:
+                errors.append(
+                    f"{field}[{index}].actualMinutes must be between 0 and 1440."
+                )
 
 
 class StateStore:

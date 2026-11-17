@@ -1,119 +1,107 @@
-# Mindful Minutes User Guide
+# Kaizen User Guide
 
-## Welcome
+Kaizen helps you understand screen time through small, practical reflections. It is not a general diary and does not judge whether a number is good or bad.
 
-Mindful Minutes helps you look beyond a screen-time number and ask a more useful question: **Did this time support what I wanted to do?**
+## The basic loop
 
-The application is designed to feel curious and supportive. There are no grades, diagnoses, punishment, or “bad user” labels. Pip, the panda reflection companion, will occasionally invite you to pause and check in.
+1. Notice a pattern in Today or Insights.
+2. Reflect on what you were looking for.
+3. Choose one small adjustment.
+4. Try it for a short period.
+5. Review whether it helped, then keep, adjust, or stop it.
 
-> The profiles and usage records currently included in the application are simulated samples. Mindful Minutes does not monitor a phone, read browser history, block applications, or connect to personal accounts.
+## Data sources
 
-## Start here
+Every usage record has a source:
 
-You can understand the main experience in five steps:
+- **Sample usage** is simulated so the product is meaningful on first launch.
+- **User-entered** sessions and reflections are records you add yourself.
 
-1. Choose a sample person from the profile menu in the upper-right corner.
-2. Review their Dashboard to see today, this week, leading apps, categories, and weekly change.
-3. Open Apps to record what an app is for, what feels concerning, and whether a daily limit would help.
-4. Select **Try check-in** or **Check in with Pip** to record a reflection.
-5. Visit Journal and Weekly Review to see how that reflection changes the larger story.
+Kaizen cannot read iOS Screen Time, monitor apps, inspect browser history, block other apps, or send device notifications.
 
-## Dashboard
+## Today
 
-The Dashboard answers four questions at a glance:
+Today shows:
 
-- How much time was recorded today and this week?
-- How does this week compare with the previous week?
-- Which apps and categories received the most time?
-- What did the person say about that time?
+- Total screen time
+- Comparison with your own recent daily average
+- Time marked intentional versus automatic or unplanned
+- Time by app
+- Progress toward optional app limits
+- Your active Kaizen experiment
 
-The **Intentional-use insight** is the percentage of this week's reflections marked **Yes** or **Somewhat** worthwhile. It is a simple summary of self-reported answers, not a clinical or validated score.
+Use **Start intentionally** before a session. Choose an app, why you are opening it, and roughly how long you intend to use it. When finished, record the approximate actual time and whether it met the need.
 
-## Apps and purposes
+Use **Log a session** if the session already happened. A basic record takes only an app and approximate duration; the other questions are optional context.
 
-Select **Apps** in the navigation to understand the context behind usage.
+## Daily reflection
 
-For any app, select **Edit details** to add:
+Select **Reflect** or tap Pip in the header. You can answer any of these prompts:
 
-- **What I use it for:** the activity or value the app provides.
-- **What concerns me:** an optional note about a pattern the person wants to notice.
-- **Tags:** short labels such as school, relaxation, work, news, or staying connected.
+- Which app took more time than expected?
+- What were you looking for?
+- Did using it meet that need?
+- Was the use intentional or automatic?
+- What is one small change to try tomorrow?
 
-Purpose and concern are separate because an app can be useful and still create friction. Both fields are optional.
+Partial reflections are allowed. Select **Skip** or close the sheet when reflection is not useful.
 
-### Adding a custom tag
+## Apps
 
-Select **Custom tag**, enter a short phrase, and save it. The new tag becomes available for that profile's app notes.
+Open an app or website to view its seven-day usage and recent related entries. You can edit:
 
-### Setting a limit
+- Name and category
+- Purpose
+- Optional concern
+- Helpful-use or purpose tags
+- Daily limit or goal
 
-Select **Set limit** or **Edit limit**, enter the desired number of daily minutes, and save it. A limit is a reflection cue—it does not block the real application.
+Select **Add** to create a new app or website.
 
-Select **Try check-in** to preview what happens when the sample limit is reached.
-
-## Checking in with Pip
-
-You can start a reflection at any time using the floating **Check in with Pip** button.
-
-Pip will ask:
-
-1. Which app or website were you using?
-2. What were you hoping for when you opened it?
-3. How do you feel about the time you spent?
-4. Did it feel worthwhile?
-
-Keep answers short and honest. A useful response can be as simple as, “I wanted a five-minute break, but I feel more distracted now.”
-
-When a sample limit is reached, you can:
-
-- Keep going without recording anything.
-- Take an optional 30-second pause with Pip.
-- Record a reflection immediately.
-
-The pause is always skippable.
+Limits are personal cues. When a logged session reaches one, Kaizen offers the choice to stop, continue, take a short pause, or reflect. It cannot enforce a limit in another app.
 
 ## Journal
 
-The Journal combines dated usage records with reflections. Reflections have a green timeline marker so they are easy to distinguish from sample usage.
+The Journal is specifically for digital habits. It combines user-entered sessions and screen-time reflections by date.
 
-Select **Delete** on a reflection to remove it. Mindful Minutes asks for confirmation before deleting anything.
+You can:
 
-## Weekly Review
+- Search by app, category, tag, or reflection text
+- Filter sessions, reflections, intentional use, or automatic use
+- Filter by app
+- Edit sessions and reflections
+- Delete individual records after confirmation
 
-The Weekly Review brings together:
+## Kaizen experiments
 
-- Total time and change from the prior week
-- Whether recent check-ins felt worthwhile
-- Weekly goal progress
-- App purposes and concerns
-- Reflection notes
+An experiment is one small adjustment, such as:
 
-Use the prompts on the right to decide on one gentle experiment for the next week. The goal is awareness and choice—not automatically reducing every number.
+- Pause before opening a short-video app at night
+- Keep social apps out of the first 30 minutes after waking
+- Open Instagram with one person in mind
+- Plan the length of YouTube study sessions
 
-## Privacy and data controls
+Choose the relevant apps, situation, and a period of three, five, or seven days. The daily check-in asks only whether you tried it, how it felt, and an optional note.
 
-Open **Settings** to:
+The review summarizes the recorded check-ins. You decide whether to keep, adjust, or stop the experiment. Missing a day does not break a streak because Kaizen does not use streak pressure.
 
-- Clear one profile's simulated usage history
-- Delete that profile's reflections
-- Restore every sample profile to its original state
+## Insights and weekly reflection
 
-When the app is started with `python3 server.py`, changes are stored in a SQLite database on that local computer and cached in the browser for fallback use. Nothing is uploaded to an external service. If the backend is unavailable, changes remain in browser `localStorage` only.
+Insights are computed from available records and show their evidence period. They describe patterns without claiming to know why they occurred.
 
-## If something looks empty
+The weekly reflection asks for:
 
-- Confirm that the selected sample profile has usage records.
-- Use **Restore sample data** in Settings if records were previously cleared.
-- If a newly saved reflection is not visible, open Journal and look at the newest dated entry.
+- One pattern you noticed
+- One small next step
 
-## Suggested presentation path
+## Data controls
 
-For a concise walkthrough, use Maya Chen's profile:
+Settings lets you:
 
-1. Explain the Dashboard and week-over-week comparison.
-2. Open TikTok under Apps and discuss its purpose and concern.
-3. Edit its daily limit and select **Try check-in**.
-4. Show Pip's pause, skip it, and save a reflection.
-5. Find the reflection in Journal and Weekly Review.
-6. End in Settings by explaining local storage and restoring sample data.
+- Export the full state as JSON
+- Remove only simulated sample usage
+- Clear all usage, sessions, reflections, experiments, and reviews
 
+Clearing everything requires confirmation. Apps remain as an empty starting point.
+
+When started with `python3 server.py`, changes are stored in local SQLite and cached in the browser. If the backend is unavailable, the browser continues with local-only storage.

@@ -35,6 +35,48 @@ def valid_state():
     }
 
 
+def valid_v4_state():
+    return {
+        "version": 4,
+        "user": {"name": "Maya"},
+        "apps": [
+            {
+                "id": "canvas",
+                "name": "Canvas",
+                "category": "Learning",
+                "limit": 60,
+            }
+        ],
+        "usage": [
+            {
+                "id": "usage_1",
+                "appId": "canvas",
+                "date": "2026-11-17",
+                "minutes": 30,
+            }
+        ],
+        "sessions": [
+            {
+                "id": "session_1",
+                "appId": "canvas",
+                "date": "2026-11-17",
+                "actualMinutes": 30,
+            }
+        ],
+        "reflections": [
+            {
+                "id": "reflection_1",
+                "appId": "canvas",
+                "date": "2026-11-17",
+            }
+        ],
+        "experiments": [],
+        "dailyReflections": [],
+        "weeklyReviews": [],
+        "activeSession": None,
+    }
+
+
 class ValidationTests(unittest.TestCase):
     def test_accepts_valid_state(self):
         self.assertEqual(validate_state(valid_state()), [])
@@ -51,6 +93,21 @@ class ValidationTests(unittest.TestCase):
         state["profiles"]["maya"]["usage"][0]["minutes"] = 2000
         errors = validate_state(state)
         self.assertTrue(any("minutes must be between" in error for error in errors))
+
+    def test_accepts_v4_single_user_state(self):
+        self.assertEqual(validate_state(valid_v4_state()), [])
+
+    def test_v4_rejects_unknown_app_reference(self):
+        state = valid_v4_state()
+        state["usage"][0]["appId"] = "missing"
+        errors = validate_state(state)
+        self.assertTrue(any("existing app" in error for error in errors))
+
+    def test_v4_rejects_duplicate_app_ids(self):
+        state = valid_v4_state()
+        state["apps"].append(dict(state["apps"][0]))
+        errors = validate_state(state)
+        self.assertTrue(any("unique" in error for error in errors))
 
 
 class StoreTests(unittest.TestCase):
