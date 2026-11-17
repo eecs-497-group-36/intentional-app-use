@@ -187,6 +187,15 @@ function toast(message) {
   $("#toastRoot").innerHTML = `<div class="toast">${esc(message)}</div>`;
   setTimeout(() => { $("#toastRoot").innerHTML = ""; }, 2600);
 }
+function accountMessage(message, kind = "error") {
+  const node = $("#accountMessage");
+  if (node) { node.textContent = message; node.className = `account-message ${kind}`; }
+}
+async function checkAccountServer() {
+  const node = $("#accountStatus"); if (!node) return;
+  try { const response = await fetch("/api/health", { cache: "no-store" }); if (!response.ok) throw new Error(); node.innerHTML = `<i></i> Account storage connected`; node.className = "account-status online"; }
+  catch { node.innerHTML = `<i></i> Offline · new profiles stay in this browser`; node.className = "account-status offline"; }
+}
 function appIcon(app, size = "") { return `<div class="app-icon ${size}" style="background:${esc(app.color)}">${esc(app.icon)}</div>`; }
 function sourceTag(source) { return `<span class="tag">${source === "simulated" ? "sample usage" : "user-entered"}</span>`; }
 
@@ -449,7 +458,7 @@ function openOnboarding(reset = false) {
   if (reset || !onboardingDraft) onboardingDraft = { name: state.user.name || "", email: state.user.email || "", focusAreas: [...(state.onboarding?.focusAreas || [])], targetAppIds: [...(state.onboarding?.targetAppIds || [])], timeBackMinutes: state.onboarding?.timeBackMinutes || 30, moments: [...(state.onboarding?.moments || [])], pace: state.onboarding?.pace || "gentle", tone: state.onboarding?.tone || "encouraging" };
   if (reset) onboardingStep = 0;
   const steps = [
-    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Create your Kaizen profile.</h1><p>Sign up to shape a personal screen-time practice, or sign in to continue a journal already stored on this server.</p></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">Sign in to an existing profile</button><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this server. It has no password or email verification, so it is not production authentication.</p>`,
+    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Create your Kaizen profile.</h1><p>Sign up to shape a personal screen-time practice, or sign in to continue a journal already stored on this server.</p><span id="accountStatus" class="account-status"><i></i> Checking account storage…</span></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">Sign in to an existing profile</button><p id="accountMessage" class="account-message" aria-live="polite"></p><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this server. It has no password or email verification, so it is not production authentication.</p>`,
     `${pandaMessage("What would feel better?", "Choose all that matter. There is no ideal answer.")}<div class="survey-grid">${[["focus","Focus without distraction","深"],["sleep","Rest and sleep","眠"],["connection","Meaningful connection","結"],["presence","Be more present","今"],["mood","Handle stress or boredom","心"],["time","Use time intentionally","時"]].map(([value,label,mark])=>`<button type="button" class="survey-choice ${onboardingDraft.focusAreas.includes(value)?"selected":""}" data-survey="focusAreas" data-value="${value}"><b>${mark}</b><span>${label}</span></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">選</span><h1>Where do you want time back?</h1><p>Select every app you want to use more intentionally, then choose a realistic daily target.</p></div><div class="app-pick-grid">${state.apps.map((app)=>`<button type="button" class="app-pick ${onboardingDraft.targetAppIds.includes(app.id)?"selected":""}" data-survey="targetAppIds" data-value="${app.id}">${appIcon(app)}<span>${esc(app.name)}</span><i>${onboardingDraft.targetAppIds.includes(app.id)?"✓":"＋"}</i></button>`).join("")}</div><div class="field survey-time"><label>How much time would you like back each day?</label><div class="choice-grid">${[15,30,60,90].map((minutes)=>`<button type="button" class="choice ${onboardingDraft.timeBackMinutes===minutes?"selected":""}" data-survey="timeBackMinutes" data-value="${minutes}">${fmt(minutes)}</button>`).join("")}</div></div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">間</span><h1>When is it hardest to choose?</h1><p>Select the moments when screen time most often drifts from your intention.</p></div><div class="survey-list">${[["morning","First thing in the morning"],["focus","While studying or working"],["breaks","During short breaks"],["social","When I feel disconnected"],["stress","When stressed or bored"],["night","Late at night"]].map(([value,label])=>`<button type="button" class="survey-row ${onboardingDraft.moments.includes(value)?"selected":""}" data-survey="moments" data-value="${value}"><span>${label}</span><i>${onboardingDraft.moments.includes(value)?"✓":"＋"}</i></button>`).join("")}</div>`,
@@ -458,6 +467,7 @@ function openOnboarding(reset = false) {
   ];
   const progress = Array.from({length:steps.length},(_,i)=>`<i class="${i<=onboardingStep?"active":""}"></i>`).join("");
   $("#modalRoot").innerHTML = `<div class="onboarding" role="dialog" aria-modal="true" aria-label="Set up Kaizen"><section class="onboarding-sheet"><div class="onboard-progress">${progress}</div><div class="onboard-body">${steps[onboardingStep]}</div><div class="onboard-actions">${onboardingStep?`<button class="btn secondary" data-action="onboard-back">Back</button>`:"<span></span>"}<button class="btn primary" data-action="onboard-next">${onboardingStep===steps.length-1?"Begin with Kaizen":onboardingStep===0?"Sign up & continue":"Continue"}</button></div></section></div>`;
+  if (onboardingStep === 0) checkAccountServer();
 }
 
 function saveGoalStatus(status) {
@@ -474,9 +484,15 @@ async function loadExistingProfile() {
   try {
     const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } });
     const payload = await response.json();
-    if (!payload.state) { toast("No local profile was found for that email"); return; }
+    if (!payload.state) { accountMessage("No saved profile was found for that email. Check the address or create a new profile."); return; }
     signedInEmail = email; localStorage.setItem(AUTH_KEY, email); state = migrateLegacy(payload.state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); lastSynced = JSON.stringify(state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
-  } catch { toast("The local profile server is unavailable"); }
+  } catch { accountMessage("Sign-in needs the account server. Run python3 server.py, then try again."); }
+}
+
+function finishSignup(name, email, offline = false) {
+  onboardingDraft.name = name; onboardingDraft.email = email; signedInEmail = email; localStorage.setItem(AUTH_KEY, email);
+  state = emptyState(); state.user = { name, email, weekStartsOn: 1 }; state.onboarding.completed = false; localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  onboardingStep = 1; openOnboarding(); if (offline) toast("Offline profile created—changes will sync when the server returns");
 }
 
 async function beginSignup() {
@@ -486,11 +502,9 @@ async function beginSignup() {
   if (!email || !emailInput.checkValidity()) { emailInput?.reportValidity(); return; }
   try {
     const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } }); const payload = await response.json();
-    if (payload.state) { toast("That profile already exists—use Sign in instead"); return; }
-    onboardingDraft.name = name; onboardingDraft.email = email; signedInEmail = email; localStorage.setItem(AUTH_KEY, email);
-    state = emptyState(); state.user = { name, email, weekStartsOn: 1 }; state.onboarding.completed = false; localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    onboardingStep = 1; openOnboarding();
-  } catch { toast("Start the Kaizen server to create a profile"); }
+    if (payload.state) { accountMessage("A profile already exists for this email. Choose Sign in to continue it."); return; }
+    finishSignup(name, email);
+  } catch { finishSignup(name, email, true); }
 }
 
 document.addEventListener("click", (event) => {

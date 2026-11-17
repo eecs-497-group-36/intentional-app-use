@@ -1,4 +1,4 @@
-const CACHE = "kaizen-shell-v2";
+const CACHE = "kaizen-shell-v3";
 const SHELL = ["/", "/index.html", "/kaizen.css", "/nature.css", "/app.js", "/assets/pip-panda.png", "/assets/kaizen-icon-192.png", "/assets/kaizen-icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim())));
