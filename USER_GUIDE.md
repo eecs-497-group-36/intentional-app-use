@@ -98,7 +98,7 @@ Open **Settings** to:
 - Delete that profile's reflections
 - Restore every sample profile to its original state
 
-Changes are saved in this browser using `localStorage`. They are not uploaded or synchronized. Clearing browser storage also removes saved changes.
+When the app is started with `python3 server.py`, changes are stored in a SQLite database on that local computer and cached in the browser for fallback use. Nothing is uploaded to an external service. If the backend is unavailable, changes remain in browser `localStorage` only.
 
 ## If something looks empty
 

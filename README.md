@@ -4,14 +4,22 @@ Mindful Minutes is the EECS 497 Group 36 final project. It is a browser-based re
 
 ## Run locally
 
-No installation or build step is required. Either double-click `index.html`, or serve the folder locally:
+No installation or third-party packages are required. Run the included Python application server:
 
 ```bash
 cd ~/Downloads/eecs497/intentional-app-use
-python3 -m http.server 8000
+python3 server.py
 ```
 
 Then visit <http://localhost:8000>.
+
+The server hosts the frontend and stores the simulated application state in SQLite at `.data/mindful_minutes.sqlite3`. If `index.html` is opened directly or served without `server.py`, the frontend automatically falls back to browser `localStorage`.
+
+Run backend tests with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## User documentation
 
@@ -37,9 +45,9 @@ The project intentionally preserves the original buildless, single-file structur
 - `assets/pip-panda.png` is the original transparent plush panda companion used for check-ins and reflections.
 - Thirty fictional profiles each contain 14 days of simulated records, app purposes, concerns, tags, limits, goals, and preloaded reflections. The suite deliberately spans very low use through extreme all-day use, plus work-, school-, social-, entertainment-, weekday-, and weekend-heavy patterns.
 - CSS bar charts and summaries are derived from the selected profile's records at render time.
-- Changes persist under the `mindful_minutes_v3` key in browser `localStorage`.
+- Changes persist in SQLite through the same-origin API and are also cached under the `mindful_minutes_v3` browser `localStorage` key for offline fallback.
 - HTML output containing user-entered text is escaped before rendering.
-- No frameworks, packages, APIs, accounts, or network requests are required.
+- The standard-library Python backend provides static hosting, JSON API endpoints, SQLite persistence, validation, export, reset, revision tracking, and an audit event log. No third-party packages are required.
 
 ### Pip, the reflection companion
 
@@ -47,7 +55,7 @@ Pip is a supportive baby-panda plush character who appears whenever the user rea
 
 ## Privacy and limitations
 
-This project currently uses simulated sample data. It does **not** monitor a phone, block apps, read browser history, connect to accounts, request device permissions, scrape websites, or send notifications. A “limit reached” event is a user-triggered sample interaction.
+This project currently uses simulated sample data. It does **not** monitor a phone, block apps, read browser history, connect to accounts, request device permissions, scrape websites, or send notifications. A “limit reached” event is a user-triggered sample interaction. The local backend has no production authentication or multi-user authorization and should not be exposed directly to the public internet.
 
 The intentional-use percentage is simply the share of the current week's self-reported reflections marked **Yes** or **Somewhat** worthwhile. It is explained in the interface and is not clinical or validated. Data is local to one browser and is not synchronized. Clearing browser storage removes any changes; **Restore sample data** returns the original seeded state.
 

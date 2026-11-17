@@ -31,14 +31,14 @@ The stack is intentionally small:
 | Visual theme | Plain CSS in `theme.css` |
 | Application logic | Browser JavaScript in `index.html` |
 | Charts | CSS-generated bars; no chart library |
-| Persistence | Browser `localStorage` |
+| Persistence | SQLite backend with browser `localStorage` fallback |
 | Mascot asset | Transparent PNG at `assets/pip-panda.png` |
 | Build system | None |
 | Runtime dependencies | None |
-| Backend | None |
+| Backend | Python standard-library HTTP server and JSON API |
 | Authentication | None |
 
-There is no compilation step, framework, package manager, database, or API server.
+There is no compilation step, framework, or package manager. `server.py` uses Python's standard-library HTTP and SQLite modules, so no third-party installation is required.
 
 ## 3. Repository map
 
@@ -46,7 +46,11 @@ There is no compilation step, framework, package manager, database, or API serve
 intentional-app-use/
 ├── assets/
 │   └── pip-panda.png       # Transparent Pip mascot artwork
+├── backend-sync.js         # API hydration/synchronization with offline fallback
 ├── index.html              # Markup, base CSS, sample data, and application logic
+├── server.py               # Static server, REST-style API, validation, and SQLite
+├── tests/
+│   └── test_server.py      # Backend validation and persistence tests
 ├── theme.css               # Visual overrides, animations, and mascot components
 ├── README.md               # Project overview and presentation instructions
 ├── README.txt              # Minimal run instructions
@@ -75,12 +79,12 @@ git pull origin main
 ### Start a local server
 
 ```bash
-python3 -m http.server 8000
+python3 server.py
 ```
 
 Open <http://localhost:8000>.
 
-Opening `index.html` directly also works in modern browsers, but a local HTTP server more closely matches normal hosting behavior.
+Opening `index.html` directly also works in modern browsers, but it uses localStorage-only fallback mode and does not exercise the backend.
 
 Stop the server with `Ctrl+C`.
 
@@ -89,7 +93,7 @@ Stop the server with `Ctrl+C`.
 The application uses a simple state-render-event loop:
 
 ```text
-Seed data or localStorage
+SQLite API, localStorage, or seed data
           ↓
       state object
           ↓
@@ -116,7 +120,7 @@ The main mutable values are:
 
 ### Persistence
 
-State is serialized under this `localStorage` key:
+The frontend synchronizes state to `PUT /api/state`. The backend stores one shared workspace in `.data/mindful_minutes.sqlite3`, with a revision and timestamp. State is also cached under this `localStorage` key:
 
 ```text
 mindful_minutes_v3
@@ -124,9 +128,23 @@ mindful_minutes_v3
 
 The main persistence helpers are:
 
-- `load()`: reads and parses saved data; falls back to seeded data
-- `save()`: serializes the full `state` object
+- `load()`: reads and parses the local cache; falls back to seeded data
+- `save()`: updates the local cache
+- `backend-sync.js`: hydrates from the API, synchronizes changes, and reports connection state in the sample-data badge
 - Sample-data restoration: replaces `state` with a deep copy of `initial`
+
+The backend exposes:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Service and schema health |
+| `GET` | `/api/state` | Current state, revision, and update time |
+| `PUT` | `/api/state` | Validate and save complete state |
+| `POST` | `/api/reset` | Remove server state |
+| `GET` | `/api/export` | Download a JSON state export |
+| `GET` | `/api/events` | Read recent persistence audit events |
+
+The server binds to `127.0.0.1` by default, limits request bodies to 5 MB, validates required state fields, uses SQLite WAL mode, and adds basic browser security headers. It intentionally has no production authentication or per-user authorization.
 
 When the stored schema changes, increment the version checked by `load()` or add an explicit migration. Otherwise an older browser state may not contain newly required fields.
 
@@ -411,7 +429,13 @@ http://localhost:8000/assets/pip-panda.png
 
 ## 14. Testing strategy
 
-There is currently **no automated test suite**. Do not report automated coverage until tests are actually added.
+Backend validation and persistence tests exist in `tests/test_server.py` and run with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+There is currently no automated frontend unit or browser suite. Do not report frontend coverage until those tests are added.
 
 The current one-file architecture mixes data calculation and DOM rendering. The best testing path is to extract pure calculations first.
 
@@ -530,9 +554,9 @@ These are known maintainability limitations, not hidden features:
 4. `TODAY` is fixed for repeatable sample data.
 5. There is no schema validator or migration framework.
 6. There is no automated accessibility audit.
-7. There is no automated unit or browser test suite.
+7. The backend has unit tests, but the frontend has no automated unit or browser test suite.
 8. The 2.2 MB panda PNG could be optimized for faster loading.
-9. The application has no backend, authentication, synchronization, or true device integration.
+9. The local backend has no authentication, per-user authorization, cloud synchronization, or true device integration.
 
 Recommended cleanup order:
 
