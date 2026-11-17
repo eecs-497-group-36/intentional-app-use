@@ -1,0 +1,13 @@
+{
+  "name": "Kaizen Screen-Time Reflection",
+  "short_name": "Kaizen",
+  "description": "Small, sustainable improvements in how you use apps and websites.",
+  "start_url": "/#today",
+  "display": "standalone",
+  "background_color": "#090809",
+  "theme_color": "#ff4f91",
+  "icons": [
+    { "src": "assets/kaizen-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/kaizen-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

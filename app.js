@@ -81,7 +81,7 @@ function createSeedState() {
     ],
     experiments: [],
     dailyReflections: [], weeklyReviews: [], dailyGoals: [], activeSession: null,
-    onboarding: { completed: false, focusAreas: [], moments: [], pace: "gentle", tone: "encouraging" },
+    onboarding: { completed: false, focusAreas: [], targetAppIds: [], timeBackMinutes: 30, moments: [], pace: "gentle", tone: "encouraging" },
     meta: { sampleData: true, createdAt: new Date().toISOString() }
   };
 }
@@ -190,6 +190,7 @@ function render() {
   const renderers = { today: renderToday, apps: renderApps, journal: renderJournal, insights: renderInsights, settings: renderSettings };
   $("#app").innerHTML = renderers[currentView]();
   if (currentView === "settings" && state.onboarding?.completed) $("#app .stack")?.insertAdjacentHTML("afterbegin", `<div class="card"><div class="card-head"><div><h2>Your Kaizen profile</h2><p class="sub">${esc(state.user.name)} · ${esc(state.user.email || "Local profile")}</p></div><span class="app-icon" style="background:#ff4f91">改</span></div><p class="sub">Daily practices draw from ${state.onboarding.focusAreas.length} selected focus areas. Your profile stays local.</p><button class="btn secondary" style="margin-top:13px" data-action="retake-survey">Update goals survey</button></div>`);
+  if (currentView === "insights") $("#app > section > .stack")?.insertAdjacentHTML("afterbegin", renderProgressReport());
   $$(".tab-bar button").forEach((button) => button.classList.toggle("active", button.dataset.view === currentView));
   setSyncStatus(lastSynced ? "synced" : "local");
   if (!state.onboarding?.completed && !$(".onboarding")) setTimeout(openOnboarding, 0);
@@ -208,7 +209,10 @@ function todaysGoal() {
   const moment = moments.length ? moments[seed % moments.length] : "anytime";
   const momentPrompt = { morning: "Try it in your first hour awake.", focus: "Try it during study or work time.", breaks: "Try it during a short break.", social: "Try it when you feel disconnected.", stress: "Try it when stress or boredom shows up.", night: "Try it this evening." }[moment];
   if (momentPrompt) text = `${text} ${momentPrompt}`;
-  return { area, text, moment, record: (state.dailyGoals || []).find((item) => item.date === iso()) };
+  const targets = state.onboarding?.targetAppIds || [];
+  const app = targets.length ? appById(targets[seed % targets.length]) : null;
+  if (app) text = `Before opening ${app.name}, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  return { area, text, moment, app, record: (state.dailyGoals || []).find((item) => item.date === iso()) };
 }
 function renderDailyGoal() {
   if (!state.onboarding?.completed) return "";
@@ -216,6 +220,21 @@ function renderDailyGoal() {
   const label = { focus: "Focus", sleep: "Rest", connection: "Connection", presence: "Presence", mood: "Emotional reset", time: "Intentional time" }[goal.area];
   const momentLabel = { morning: "morning", focus: "study or work time", breaks: "short breaks", social: "disconnected moments", stress: "stress or boredom", night: "evening" }[goal.moment] || "today";
   return `<div class="card daily-goal"><div class="goal-mark">一</div><div><span class="metric-label">Today’s small practice · ${esc(label)}</span><h2>${esc(goal.text)}</h2><p class="sub">Chosen from your survey focus. A suggestion, not a requirement.</p><div class="button-row">${goal.record ? `<span class="status-pill">${goal.record.status === "tried" ? "Tried today" : "Skipped today"}</span><button class="btn text" data-action="goal-feedback">Update</button>` : `<button class="btn primary" data-action="complete-goal">I tried it</button><button class="btn secondary" data-action="skip-goal">Not today</button>`}</div></div></div>`;
+}
+
+function renderProgressReport() {
+  const recent = recordsBetween(6); const previous = recordsBetween(13, 7);
+  const recentTotal = sum(recent); const previousTotal = sum(previous);
+  const reclaimed = Math.max(0, previousTotal - recentTotal);
+  const intentional = sum(recent.filter((item) => item.intentional === "intentional"));
+  const intentionalPercent = recentTotal ? Math.round(intentional / recentTotal * 100) : 0;
+  const goals = (state.dailyGoals || []).filter((item) => item.date >= offsetDate(6));
+  const tried = goals.filter((item) => item.status === "tried").length;
+  const target = (state.onboarding?.timeBackMinutes || 30) * 7;
+  const change = previousTotal ? Math.round((recentTotal - previousTotal) / previousTotal * 100) : 0;
+  const headline = reclaimed > 0 ? `You reclaimed ${fmt(reclaimed)} compared with last week.` : intentionalPercent >= 60 ? "Most recorded time was used intentionally." : "This week gives you a useful starting point.";
+  const next = tried < 3 ? "Try checking in with one daily practice before changing your target." : change > 0 ? "Your time rose this week; look for the one app or moment that contributed most." : "Your current approach appears workable. Keep the next change small.";
+  return `<div class="card progress-report"><div class="card-head"><div><span class="metric-label">Your weekly Kaizen report</span><h2>${esc(headline)}</h2><p class="sub">A descriptive summary of your saved records—not a wellness score.</p></div><span class="report-change ${change <= 0 ? "good" : "warn"}">${change > 0 ? "+" : ""}${change}%</span></div><div class="report-metrics"><div><b>${intentionalPercent}%</b><span>intentional time</span><i><em style="width:${intentionalPercent}%"></em></i></div><div><b>${tried} / ${Math.max(goals.length, 7)}</b><span>daily practices tried</span><i><em style="width:${Math.min(100, tried / 7 * 100)}%"></em></i></div><div><b>${fmt(reclaimed)}</b><span>of ${fmt(target)} weekly target</span><i><em style="width:${Math.min(100, reclaimed / Math.max(target,1) * 100)}%"></em></i></div></div><div class="report-note"><strong>One useful next step</strong><p>${esc(next)}</p></div></div>`;
 }
 
 function renderToday() {
@@ -276,16 +295,18 @@ function appListRow(app, recent) {
 function renderJournal() {
   const combined = [
     ...state.reflections.map((item) => ({ ...item, kind: "reflection" })),
-    ...state.sessions.map((item) => ({ ...item, kind: "session" }))
+    ...state.sessions.map((item) => ({ ...item, kind: "session" })),
+    ...(state.dailyGoals || []).map((item) => ({ ...item, kind: "goal", appId: item.appId || "" }))
   ].filter((item) => {
     const app = appById(item.appId);
-    const haystack = `${app.name} ${app.category} ${item.note || ""} ${item.lookingFor || ""} ${(item.tags || []).join(" ")}`.toLowerCase();
+    const haystack = `${app.name} ${app.category} ${item.text || ""} ${item.note || ""} ${item.lookingFor || ""} ${(item.tags || []).join(" ")}`.toLowerCase();
     return (!journalSearch || haystack.includes(journalSearch)) && (journalApp === "all" || item.appId === journalApp) && (journalKind === "all" || item.kind === journalKind || item.intentional === journalKind);
   }).sort((a, b) => b.date.localeCompare(a.date));
   return `<section><div class="page-head"><div><h1>Journal</h1><p>Screen-time sessions and reflections, connected by date</p></div><button class="btn primary small" data-action="daily-reflection">＋ Reflect</button></div><div class="stack"><div class="card"><input class="search" id="journalSearch" type="search" value="${esc(journalSearch)}" placeholder="Search app, tag, or reflection"><div class="filter-bar" style="margin-top:10px"><button class="chip ${journalKind === "all" ? "active" : ""}" data-journal-kind="all">All</button><button class="chip ${journalKind === "reflection" ? "active" : ""}" data-journal-kind="reflection">Reflections</button><button class="chip ${journalKind === "session" ? "active" : ""}" data-journal-kind="session">Sessions</button><button class="chip ${journalKind === "intentional" ? "active" : ""}" data-journal-kind="intentional">Intentional</button><button class="chip ${journalKind === "automatic" ? "active" : ""}" data-journal-kind="automatic">Automatic</button></div><div class="field" style="margin:8px 0 0"><select id="journalApp"><option value="all">All apps</option>${state.apps.map((app) => `<option value="${esc(app.id)}" ${journalApp === app.id ? "selected" : ""}>${esc(app.name)}</option>`).join("")}</select></div></div><div class="card"><div class="timeline">${combined.length ? combined.map(timelineItem).join("") : emptyInline("Nothing matches these filters", "Try another filter or add a screen-time reflection.")}</div></div></div></section>`;
 }
 function timelineItem(item) {
   const app = appById(item.appId);
+  if (item.kind === "goal") return `<article class="timeline-item goal"><time>${prettyDate(item.date)} · daily practice</time><div class="timeline-card"><h3>${item.status === "tried" ? "Tried" : "Skipped"} · ${esc(item.text)}</h3>${item.feeling ? `<p><b>How it felt:</b> ${esc(item.feeling)}</p>` : ""}${item.note ? `<p>${esc(item.note)}</p>` : ""}</div></article>`;
   if (item.kind === "session") return `<article class="timeline-item session"><time>${prettyDate(item.date)} · user-entered session</time><div class="timeline-card"><h3>${esc(app.name)} · ${fmt(item.actualMinutes)}</h3><p><b>Opened for:</b> ${esc(item.reason || "Not recorded")}</p><p>${item.plannedMinutes ? `Planned ${fmt(item.plannedMinutes)} · ` : ""}${item.metNeed ? `Need met: ${esc(item.metNeed)}` : ""}</p><div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-session" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="session" data-id="${item.id}">Delete</button></div></div></article>`;
   return `<article class="timeline-item"><time>${prettyDate(item.date)} · reflection</time><div class="timeline-card"><h3>${esc(app.name)} · <span class="tag ${item.intentional === "automatic" ? "automatic" : "intentional"}">${esc(item.intentional || "not marked")}</span></h3>${item.lookingFor ? `<p><b>Looking for:</b> ${esc(item.lookingFor)}</p>` : ""}${item.note ? `<p>${esc(item.note)}</p>` : ""}${item.smallChange ? `<p><b>Small next step:</b> ${esc(item.smallChange)}</p>` : ""}<div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-reflection" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="reflection" data-id="${item.id}">Delete</button></div></div></article>`;
 }
@@ -419,24 +440,25 @@ function confirmAction(title, body, action, id = "", kind = "") {
 }
 
 function openOnboarding(reset = false) {
-  if (reset || !onboardingDraft) onboardingDraft = { name: state.user.name || "", email: state.user.email || "", focusAreas: [...(state.onboarding?.focusAreas || [])], moments: [...(state.onboarding?.moments || [])], pace: state.onboarding?.pace || "gentle", tone: state.onboarding?.tone || "encouraging" };
+  if (reset || !onboardingDraft) onboardingDraft = { name: state.user.name || "", email: state.user.email || "", focusAreas: [...(state.onboarding?.focusAreas || [])], targetAppIds: [...(state.onboarding?.targetAppIds || [])], timeBackMinutes: state.onboarding?.timeBackMinutes || 30, moments: [...(state.onboarding?.moments || [])], pace: state.onboarding?.pace || "gentle", tone: state.onboarding?.tone || "encouraging" };
   if (reset) onboardingStep = 0;
   const steps = [
-    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Small changes begin with noticing.</h1><p>Tell Kaizen what you want from your screen time. Your answers shape your daily practices.</p></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">I already have a profile</button><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this computer. It is not password-protected or a secure cloud account.</p>`,
+    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Create your Kaizen profile.</h1><p>Sign up to shape a personal screen-time practice, or sign in to continue a journal already stored on this server.</p></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">Sign in to an existing profile</button><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this server. It has no password or email verification, so it is not production authentication.</p>`,
     `${pandaMessage("What would feel better?", "Choose all that matter. There is no ideal answer.")}<div class="survey-grid">${[["focus","Focus without distraction","深"],["sleep","Rest and sleep","眠"],["connection","Meaningful connection","結"],["presence","Be more present","今"],["mood","Handle stress or boredom","心"],["time","Use time intentionally","時"]].map(([value,label,mark])=>`<button type="button" class="survey-choice ${onboardingDraft.focusAreas.includes(value)?"selected":""}" data-survey="focusAreas" data-value="${value}"><b>${mark}</b><span>${label}</span></button>`).join("")}</div>`,
+    `<div class="onboard-hero compact"><span class="onboard-kanji">選</span><h1>Where do you want time back?</h1><p>Select every app you want to use more intentionally, then choose a realistic daily target.</p></div><div class="app-pick-grid">${state.apps.map((app)=>`<button type="button" class="app-pick ${onboardingDraft.targetAppIds.includes(app.id)?"selected":""}" data-survey="targetAppIds" data-value="${app.id}">${appIcon(app)}<span>${esc(app.name)}</span><i>${onboardingDraft.targetAppIds.includes(app.id)?"✓":"＋"}</i></button>`).join("")}</div><div class="field survey-time"><label>How much time would you like back each day?</label><div class="choice-grid">${[15,30,60,90].map((minutes)=>`<button type="button" class="choice ${onboardingDraft.timeBackMinutes===minutes?"selected":""}" data-survey="timeBackMinutes" data-value="${minutes}">${fmt(minutes)}</button>`).join("")}</div></div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">間</span><h1>When is it hardest to choose?</h1><p>Select the moments when screen time most often drifts from your intention.</p></div><div class="survey-list">${[["morning","First thing in the morning"],["focus","While studying or working"],["breaks","During short breaks"],["social","When I feel disconnected"],["stress","When stressed or bored"],["night","Late at night"]].map(([value,label])=>`<button type="button" class="survey-row ${onboardingDraft.moments.includes(value)?"selected":""}" data-survey="moments" data-value="${value}"><span>${label}</span><i>${onboardingDraft.moments.includes(value)?"✓":"＋"}</i></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">歩</span><h1>Choose your pace.</h1><p>Daily practices should fit your life, not take it over.</p></div><div class="survey-list">${[["tiny","Tiny","One action under 2 minutes"],["gentle","Gentle","A small adjustment today"],["focused","Focused","A more deliberate challenge"]].map(([value,label,detail])=>`<button type="button" class="survey-row ${onboardingDraft.pace===value?"selected":""}" data-survey="pace" data-value="${value}"><span><strong>${label}</strong><small>${detail}</small></span><i>${onboardingDraft.pace===value?"●":"○"}</i></button>`).join("")}</div>`,
-    `<div class="onboard-hero"><span class="onboard-kanji">始</span><h1>Your practice is ready.</h1><p>Each day Kaizen will offer one different, optional action based on your focus. You can try it, skip it, or change your answers anytime.</p></div><div class="onboard-summary"><span>${onboardingDraft.focusAreas.length || 1} focus areas</span><span>${onboardingDraft.moments.length} key moments</span><span>${esc(onboardingDraft.pace)} pace</span></div>`
+    `<div class="onboard-hero"><span class="onboard-kanji">始</span><h1>Your practice is ready.</h1><p>Each day Kaizen will offer one different, optional action based on your focus, chosen apps, and desired time back.</p></div><div class="onboard-summary"><span>${onboardingDraft.focusAreas.length || 1} focus areas</span><span>${onboardingDraft.targetAppIds.length} selected apps</span><span>${fmt(onboardingDraft.timeBackMinutes)} back each day</span><span>${esc(onboardingDraft.pace)} pace</span></div>`
   ];
-  const progress = Array.from({length:5},(_,i)=>`<i class="${i<=onboardingStep?"active":""}"></i>`).join("");
-  $("#modalRoot").innerHTML = `<div class="onboarding" role="dialog" aria-modal="true" aria-label="Set up Kaizen"><section class="onboarding-sheet"><div class="onboard-progress">${progress}</div><div class="onboard-body">${steps[onboardingStep]}</div><div class="onboard-actions">${onboardingStep?`<button class="btn secondary" data-action="onboard-back">Back</button>`:"<span></span>"}<button class="btn primary" data-action="onboard-next">${onboardingStep===4?"Begin with Kaizen":"Continue"}</button></div></section></div>`;
+  const progress = Array.from({length:steps.length},(_,i)=>`<i class="${i<=onboardingStep?"active":""}"></i>`).join("");
+  $("#modalRoot").innerHTML = `<div class="onboarding" role="dialog" aria-modal="true" aria-label="Set up Kaizen"><section class="onboarding-sheet"><div class="onboard-progress">${progress}</div><div class="onboard-body">${steps[onboardingStep]}</div><div class="onboard-actions">${onboardingStep?`<button class="btn secondary" data-action="onboard-back">Back</button>`:"<span></span>"}<button class="btn primary" data-action="onboard-next">${onboardingStep===steps.length-1?"Begin with Kaizen":onboardingStep===0?"Sign up & continue":"Continue"}</button></div></section></div>`;
 }
 
 function saveGoalStatus(status) {
   const goal = todaysGoal();
   state.dailyGoals = state.dailyGoals || [];
   const existing = state.dailyGoals.find((item) => item.date === iso());
-  if (existing) existing.status = status; else state.dailyGoals.push({ date: iso(), area: goal.area, text: goal.text, status, feeling: "" });
+  if (existing) existing.status = status; else state.dailyGoals.push({ date: iso(), area: goal.area, appId: goal.app?.id || "", text: goal.text, status, feeling: "" });
   save(status === "tried" ? "Small practice recorded" : "No pressure—try again tomorrow"); render();
 }
 
@@ -456,7 +478,7 @@ document.addEventListener("click", (event) => {
   if (!button) return;
   if (button.dataset.survey) {
     const key = button.dataset.survey; const value = button.dataset.value;
-    if (Array.isArray(onboardingDraft[key])) onboardingDraft[key] = onboardingDraft[key].includes(value) ? onboardingDraft[key].filter((item) => item !== value) : [...onboardingDraft[key], value]; else onboardingDraft[key] = value;
+    if (Array.isArray(onboardingDraft[key])) onboardingDraft[key] = onboardingDraft[key].includes(value) ? onboardingDraft[key].filter((item) => item !== value) : [...onboardingDraft[key], value]; else onboardingDraft[key] = key === "timeBackMinutes" ? Number(value) : value;
     if (Array.isArray(onboardingDraft[key])) { button.classList.toggle("selected", onboardingDraft[key].includes(value)); const mark = button.querySelector("i"); if (mark) mark.textContent = onboardingDraft[key].includes(value) ? "✓" : "＋"; }
     else { $$(`[data-survey="${key}"]`).forEach((item) => { item.classList.toggle("selected", item.dataset.value === value); const mark = item.querySelector("i"); if (mark) mark.textContent = item.dataset.value === value ? "●" : "○"; }); }
     return;
@@ -468,8 +490,9 @@ document.addEventListener("click", (event) => {
   if (action === "onboard-next") {
     if (onboardingStep === 0) { const name = $("#onboardName").value.trim(); const email = $("#onboardEmail").value.trim(); if (!name || !$("#onboardEmail").checkValidity()) { $("#onboardEmail").reportValidity(); return; } onboardingDraft.name = name; onboardingDraft.email = email; }
     if (onboardingStep === 1 && !onboardingDraft.focusAreas.length) { toast("Choose at least one focus area"); return; }
-    if (onboardingStep < 4) { onboardingStep += 1; openOnboarding(); return; }
-    state.user.name = onboardingDraft.name; state.user.email = onboardingDraft.email; state.onboarding = { completed: true, focusAreas: onboardingDraft.focusAreas, moments: onboardingDraft.moments, pace: onboardingDraft.pace, tone: onboardingDraft.tone }; save("Welcome to your Kaizen practice"); closeModal(); render(); return;
+    if (onboardingStep === 2 && !onboardingDraft.targetAppIds.length) { toast("Choose at least one app to focus on"); return; }
+    if (onboardingStep < 5) { onboardingStep += 1; openOnboarding(); return; }
+    state.user.name = onboardingDraft.name; state.user.email = onboardingDraft.email; state.onboarding = { completed: true, focusAreas: onboardingDraft.focusAreas, targetAppIds: onboardingDraft.targetAppIds, timeBackMinutes: onboardingDraft.timeBackMinutes, moments: onboardingDraft.moments, pace: onboardingDraft.pace, tone: onboardingDraft.tone }; save("Welcome to your Kaizen practice"); closeModal(); render(); return;
   }
   if (action === "complete-goal") { saveGoalStatus("tried"); return; }
   if (action === "skip-goal") { saveGoalStatus("skipped"); return; }
@@ -590,3 +613,4 @@ function exportData() {
 
 render();
 hydrate();
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));

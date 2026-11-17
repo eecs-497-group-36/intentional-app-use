@@ -106,4 +106,10 @@ Clearing everything requires confirmation. Apps remain as an empty starting poin
 
 When started with `python3 server.py`, changes are stored in local SQLite and cached in the browser. If the backend is unavailable, the browser continues with local-only storage.
 
-Each email receives a separate local SQLite profile. Use **I already have a profile** on the welcome screen to reload that profile on the same computer and server. This is not a secure online account: email addresses are not verified, there are no passwords, and profiles do not sync to another device.
+Each email receives a separate local SQLite profile. Use **Sign in to an existing profile** on the welcome screen to reload that profile on the same computer and server. This is not a secure online account: email addresses are not verified, there are no passwords, and profiles do not sync to another device.
+
+During setup, choose the apps you want to use more intentionally, the amount of time you would like back, the life areas that matter, difficult moments, and a comfortable challenge size. These answers determine the app, context, theme, and size of the daily practice shown on Today.
+
+Daily-practice check-ins appear in the Journal. Insights includes a weekly Kaizen report showing intentional-use percentage, practices tried, reclaimed time compared with the previous week, progress toward the selected time-back target, and a suggested next step computed from those records.
+
+On an iPhone, open an HTTPS-hosted copy in Safari and select **Share → Add to Home Screen**. Kaizen can run as a home-screen web app, but it still cannot monitor or block other iOS applications.

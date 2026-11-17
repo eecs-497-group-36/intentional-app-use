@@ -15,14 +15,18 @@ python3 server.py
 
 Open <http://localhost:8000>.
 
+### iPhone / home screen
+
+The interface includes an installable web-app manifest, Apple home-screen metadata, icons, safe-area spacing, and an offline application shell. When hosted over HTTPS, open Kaizen in Safari and choose **Share → Add to Home Screen**. It remains a browser product and cannot read or enforce iOS Screen Time.
+
 The server hosts the frontend and stores state in SQLite at `.data/mindful_minutes.sqlite3`. If the API is unavailable, the browser continues with a `localStorage` fallback.
 
 ## Product areas
 
-- **Today:** daily total, recent-average comparison, intentional/automatic split, limits, quick session logging, daily reflection, and active experiment.
+- **Today:** personalized daily practice, daily total, recent-average comparison, intentional/automatic split, limits, quick session logging, and reflection.
 - **Apps:** editable apps and websites, categories, purposes, concerns, tags, goals, seven-day usage, sessions, and related reflections.
 - **Journal:** dated sessions and reflections with search, app filters, intentional/unplanned filters, editing, and deletion.
-- **Insights:** weekly usage, transparent computed patterns, Kaizen experiments, daily experiment check-ins, outcomes, and weekly reflection.
+- **Insights:** a visual weekly improvement report, weekly usage, transparent computed patterns, Kaizen experiments, outcomes, and weekly reflection.
 - **Settings:** data-source labels, JSON export, sample-data removal, local persistence explanation, and confirmed clearing.
 
 ## Main loop
