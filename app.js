@@ -1,6 +1,7 @@
 "use strict";
 
 const STORAGE_KEY = "kaizen_screen_time_v4";
+const AUTH_KEY = "kaizen_signed_in_email";
 const DAY_MS = 86400000;
 const COLORS = ["#5968d8", "#3fa985", "#ec8c68", "#9471cf", "#d29b35", "#4d8bc8"];
 const CATEGORIES = ["Social", "Entertainment", "Learning", "Productivity", "Communication", "News", "Other"];
@@ -111,8 +112,10 @@ function migrateLegacy(raw) {
   return createSeedState();
 }
 
+let signedInEmail = localStorage.getItem(AUTH_KEY) || "";
 let state;
-try { state = migrateLegacy(JSON.parse(localStorage.getItem(STORAGE_KEY))); } catch { state = createSeedState(); }
+try { state = signedInEmail ? migrateLegacy(JSON.parse(localStorage.getItem(STORAGE_KEY))) : emptyState(); } catch { state = emptyState(); }
+if (!signedInEmail) { state.user = { name: "", email: "", weekStartsOn: 1 }; state.onboarding.completed = false; }
 const validViews = ["today", "apps", "journal", "insights", "settings"];
 let currentView = validViews.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today";
 let journalSearch = "";
@@ -137,7 +140,7 @@ function save(message) {
   scheduleSync();
   if (message) toast(message);
 }
-function profileHeaders(extra = {}) { return { ...extra, ...(state.user?.email ? { "X-Kaizen-Profile": state.user.email.trim().toLowerCase() } : {}) }; }
+function profileHeaders(extra = {}) { return { ...extra, ...(signedInEmail ? { "X-Kaizen-Profile": signedInEmail } : {}) }; }
 function scheduleSync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncBackend, 350);
@@ -157,6 +160,7 @@ async function syncBackend(force = false) {
   }
 }
 async function hydrate() {
+  if (!signedInEmail) return;
   try {
     const response = await fetch("/api/state", { headers: profileHeaders({ Accept: "application/json" }) });
     if (!response.ok) throw new Error(`Load failed: ${response.status}`);
@@ -187,9 +191,11 @@ function appIcon(app, size = "") { return `<div class="app-icon ${size}" style="
 function sourceTag(source) { return `<span class="tag">${source === "simulated" ? "sample usage" : "user-entered"}</span>`; }
 
 function render() {
+  document.body.classList.toggle("auth-locked", !signedInEmail);
+  if (!signedInEmail) { $("#app").innerHTML = ""; if (!$(".onboarding")) setTimeout(openOnboarding, 0); return; }
   const renderers = { today: renderToday, apps: renderApps, journal: renderJournal, insights: renderInsights, settings: renderSettings };
   $("#app").innerHTML = renderers[currentView]();
-  if (currentView === "settings" && state.onboarding?.completed) $("#app .stack")?.insertAdjacentHTML("afterbegin", `<div class="card"><div class="card-head"><div><h2>Your Kaizen profile</h2><p class="sub">${esc(state.user.name)} · ${esc(state.user.email || "Local profile")}</p></div><span class="app-icon" style="background:#ff4f91">改</span></div><p class="sub">Daily practices draw from ${state.onboarding.focusAreas.length} selected focus areas. Your profile stays local.</p><button class="btn secondary" style="margin-top:13px" data-action="retake-survey">Update goals survey</button></div>`);
+  if (currentView === "settings" && state.onboarding?.completed) $("#app .stack")?.insertAdjacentHTML("afterbegin", `<div class="card"><div class="card-head"><div><h2>Your Kaizen profile</h2><p class="sub">${esc(state.user.name)} · ${esc(state.user.email || "Local profile")}</p></div><span class="app-icon" style="background:#ff4f91">改</span></div><p class="sub">Daily practices draw from ${state.onboarding.focusAreas.length} selected focus areas. Your profile stays local.</p><div class="button-row" style="margin-top:13px"><button class="btn secondary" data-action="retake-survey">Update goals survey</button><button class="btn danger" data-action="sign-out">Sign out</button></div></div>`);
   if (currentView === "insights") $("#app > section > .stack")?.insertAdjacentHTML("afterbegin", renderProgressReport());
   $$(".tab-bar button").forEach((button) => button.classList.toggle("active", button.dataset.view === currentView));
   setSyncStatus(lastSynced ? "synced" : "local");
@@ -469,8 +475,22 @@ async function loadExistingProfile() {
     const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } });
     const payload = await response.json();
     if (!payload.state) { toast("No local profile was found for that email"); return; }
-    state = migrateLegacy(payload.state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); lastSynced = JSON.stringify(state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
+    signedInEmail = email; localStorage.setItem(AUTH_KEY, email); state = migrateLegacy(payload.state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); lastSynced = JSON.stringify(state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
   } catch { toast("The local profile server is unavailable"); }
+}
+
+async function beginSignup() {
+  const nameInput = $("#onboardName"); const emailInput = $("#onboardEmail");
+  const name = nameInput?.value.trim(); const email = emailInput?.value.trim().toLowerCase();
+  if (!name) { nameInput?.focus(); toast("Enter your name to continue"); return; }
+  if (!email || !emailInput.checkValidity()) { emailInput?.reportValidity(); return; }
+  try {
+    const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } }); const payload = await response.json();
+    if (payload.state) { toast("That profile already exists—use Sign in instead"); return; }
+    onboardingDraft.name = name; onboardingDraft.email = email; signedInEmail = email; localStorage.setItem(AUTH_KEY, email);
+    state = emptyState(); state.user = { name, email, weekStartsOn: 1 }; state.onboarding.completed = false; localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    onboardingStep = 1; openOnboarding();
+  } catch { toast("Start the Kaizen server to create a profile"); }
 }
 
 document.addEventListener("click", (event) => {
@@ -486,9 +506,10 @@ document.addEventListener("click", (event) => {
   if (button.dataset.view) { currentView = button.dataset.view; history.replaceState(null, "", `#${currentView}`); closeModal(); render(); $("#app").focus(); return; }
   const action = button.dataset.action;
   if (action === "load-profile") { loadExistingProfile(); return; }
+  if (action === "sign-out") { clearTimeout(syncTimer); signedInEmail = ""; localStorage.removeItem(AUTH_KEY); localStorage.removeItem(STORAGE_KEY); state = emptyState(); state.user = { name: "", email: "", weekStartsOn: 1 }; state.onboarding.completed = false; onboardingDraft = null; onboardingStep = 0; lastSynced = ""; render(); return; }
   if (action === "onboard-back") { onboardingStep = Math.max(0, onboardingStep - 1); openOnboarding(); return; }
   if (action === "onboard-next") {
-    if (onboardingStep === 0) { const name = $("#onboardName").value.trim(); const email = $("#onboardEmail").value.trim(); if (!name || !$("#onboardEmail").checkValidity()) { $("#onboardEmail").reportValidity(); return; } onboardingDraft.name = name; onboardingDraft.email = email; }
+    if (onboardingStep === 0) { beginSignup(); return; }
     if (onboardingStep === 1 && !onboardingDraft.focusAreas.length) { toast("Choose at least one focus area"); return; }
     if (onboardingStep === 2 && !onboardingDraft.targetAppIds.length) { toast("Choose at least one app to focus on"); return; }
     if (onboardingStep < 5) { onboardingStep += 1; openOnboarding(); return; }

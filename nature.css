@@ -1,4 +1,5 @@
 /* Japanese modernism: timber, paper, ink, and one sakura accent. */
+.auth-locked .app-shell{display:none}
 :root{--pink:#ff4f91;--pink2:#ffb4ce;--soft:rgba(255,79,145,.12);--radius:1px;--shadow:0 16px 42px rgba(0,0,0,.32);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",-apple-system,BlinkMacSystemFont,sans-serif}
 body{background:linear-gradient(90deg,rgba(42,22,19,.16),transparent 28%,rgba(42,22,19,.11) 72%,transparent),repeating-linear-gradient(93deg,#080707 0,#0b0909 46px,#0d0909 47px,#090707 92px)}
 body:before{opacity:.3;background:repeating-linear-gradient(91deg,transparent 0 31px,rgba(173,115,91,.025) 32px,transparent 34px),repeating-linear-gradient(0deg,transparent 0 83px,rgba(255,255,255,.008) 84px)}
