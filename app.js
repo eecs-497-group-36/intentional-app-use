@@ -79,12 +79,7 @@ function createSeedState() {
       { id: "reflection_seed_2", type: "session", date: offsetDate(2), appId: "youtube", intentional: "intentional", lookingFor: "A clear explanation", metNeed: "yes", smallChange: "Save useful course videos to a focused playlist", note: "This felt aligned with what I needed.", sessionId: "session_seed_1", tags: ["studying"] },
       { id: "reflection_seed_3", type: "daily", date: offsetDate(1), appId: "instagram", intentional: "intentional", unexpected: "Nothing—this was close to what I expected.", lookingFor: "Connection", metNeed: "yes", smallChange: "Open it with one person in mind", note: "A short, positive check-in.", tags: ["social"] }
     ],
-    experiments: [
-      { id: "experiment_seed_1", title: "Pause before nighttime short videos", appIds: ["tiktok"], situation: "After 10 p.m.", durationDays: 5, startDate: offsetDate(2), status: "active", checks: [
-        { date: offsetDate(2), tried: true, feeling: "helpful", note: "The pause helped me choose a shorter break." },
-        { date: offsetDate(1), tried: false, feeling: "neutral", note: "I forgot until after I had already opened it." }
-      ] }
-    ],
+    experiments: [],
     dailyReflections: [], weeklyReviews: [], dailyGoals: [], activeSession: null,
     onboarding: { completed: false, focusAreas: [], moments: [], pace: "gentle", tone: "encouraging" },
     meta: { sampleData: true, createdAt: new Date().toISOString() }
@@ -100,7 +95,7 @@ function migrateLegacy(raw) {
   if (!raw || typeof raw !== "object") return createSeedState();
   if (raw.version === 4 && Array.isArray(raw.apps)) {
     const defaults = emptyState();
-    return { ...defaults, ...raw, user: { ...defaults.user, ...(raw.user || {}) }, onboarding: { ...defaults.onboarding, ...(raw.onboarding || {}) }, apps: raw.apps || [], usage: raw.usage || [], sessions: raw.sessions || [], reflections: raw.reflections || [], experiments: raw.experiments || [], dailyReflections: raw.dailyReflections || [], weeklyReviews: raw.weeklyReviews || [], dailyGoals: raw.dailyGoals || [] };
+    return { ...defaults, ...raw, user: { ...defaults.user, ...(raw.user || {}) }, onboarding: { ...defaults.onboarding, ...(raw.onboarding || {}) }, apps: raw.apps || [], usage: raw.usage || [], sessions: raw.sessions || [], reflections: raw.reflections || [], experiments: (raw.experiments || []).filter((item) => item.id !== "experiment_seed_1"), dailyReflections: raw.dailyReflections || [], weeklyReviews: raw.weeklyReviews || [], dailyGoals: raw.dailyGoals || [] };
   }
   if (raw.profiles) {
     const legacy = raw.profiles[raw.selected] || raw.profiles.maya || Object.values(raw.profiles)[0];
@@ -142,6 +137,7 @@ function save(message) {
   scheduleSync();
   if (message) toast(message);
 }
+function profileHeaders(extra = {}) { return { ...extra, ...(state.user?.email ? { "X-Kaizen-Profile": state.user.email.trim().toLowerCase() } : {}) }; }
 function scheduleSync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncBackend, 350);
@@ -151,7 +147,7 @@ async function syncBackend(force = false) {
   if (!force && encoded === lastSynced) return;
   setSyncStatus("saving");
   try {
-    const response = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) });
+    const response = await fetch("/api/state", { method: "PUT", headers: profileHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ state }) });
     if (!response.ok) throw new Error(`Save failed: ${response.status}`);
     lastSynced = encoded;
     setSyncStatus("synced");
@@ -162,7 +158,7 @@ async function syncBackend(force = false) {
 }
 async function hydrate() {
   try {
-    const response = await fetch("/api/state", { headers: { Accept: "application/json" } });
+    const response = await fetch("/api/state", { headers: profileHeaders({ Accept: "application/json" }) });
     if (!response.ok) throw new Error(`Load failed: ${response.status}`);
     const payload = await response.json();
     if (payload.state) {
@@ -242,7 +238,7 @@ function renderToday() {
       <div class="card"><div class="card-head"><div><h2>Today by app</h2><p class="sub">Usage records are labeled by source</p></div><button class="btn text" data-view="apps">All apps</button></div>${byApp.length ? byApp.map(([appId, minutes]) => usageRow(appById(appId), minutes, total)).join("") : emptyInline("No usage recorded today", "Log a session when you are ready.")}</div>
       <div class="card"><div class="card-head"><div><h2>Limits, not locks</h2><p class="sub">Your own optional cues for a pause</p></div></div>${renderLimitProgress(today)}</div>
       <div class="card mint prompt-card"><img src="assets/pip-panda.png" alt="Pip the panda"><div><h3>What took more time than expected?</h3><p>Notice what you were looking for, whether it helped, and one small thing to try tomorrow.</p><div class="button-row"><button class="btn primary" data-action="daily-reflection">Reflect</button><button class="btn secondary" data-action="skip-prompt">Skip today</button></div></div></div>
-      ${activeExperiment ? renderExperimentCard(activeExperiment, true) : `<div class="card soft"><div class="card-head"><div><h3>Try a small Kaizen experiment</h3><p class="sub">Choose one adjustment for a few days—not a total life overhaul.</p></div></div><button class="btn mint" data-action="new-experiment">Choose a small change</button></div>`}
+      ${activeExperiment ? renderExperimentCard(activeExperiment, true) : renderGuidedExperimentCard()}
     </div>
   </section>`;
 }
@@ -330,6 +326,10 @@ function renderExperimentCard(experiment, compact) {
   return `<div class="card experiment"><div class="card-head"><div><span class="status-pill">Kaizen experiment</span><h3 style="margin-top:8px">${esc(experiment.title)}</h3><p class="sub">${esc(experiment.situation || "Any relevant moment")} · ${experiment.durationDays} days</p></div><button class="btn small text" data-action="edit-experiment" data-id="${experiment.id}">Edit</button></div><div class="experiment-checks">${days.map((date) => { const check = experiment.checks.find((item) => item.date === date); return `<span class="${check ? check.tried ? "done" : "missed" : ""}" title="${prettyDate(date)}">${check ? check.tried ? "✓" : "–" : "·"}</span>`; }).join("")}</div><div class="button-row">${todayCheck ? `<span class="status-pill">Checked in today</span>` : `<button class="btn mint" data-action="experiment-checkin" data-id="${experiment.id}">Daily check-in</button>`}<button class="btn secondary" data-action="experiment-summary" data-id="${experiment.id}">${compact ? "Review" : "Summarize"}</button></div></div>`;
 }
 
+function renderGuidedExperimentCard() {
+  return `<div class="card coach-card"><span class="metric-label">Build a useful experiment</span><h2>What would you like your screen time to make easier?</h2><p class="sub">Answer three quick questions. Kaizen will turn your answers into one specific practice you can actually evaluate.</p><div class="coach-options"><button data-action="guided-experiment" data-area="focus">Finish something important</button><button data-action="guided-experiment" data-area="sleep">Wind down more easily</button><button data-action="guided-experiment" data-area="connection">Connect with someone</button><button data-action="guided-experiment" data-area="presence">Be present for a moment</button></div></div>`;
+}
+
 function renderSettings() {
   return `<section><div class="page-head"><div><h1>Settings</h1><p>Data sources, export, and clear controls</p></div><span class="status-pill" data-sync-status><span class="sync-dot"></span>Checking…</span></div><div class="stack"><div class="card"><h2>Data sources</h2><div class="entry-row"><div class="app-icon" style="background:#d29b35">S</div><div><strong>Simulated usage</strong><small>${state.usage.filter((record) => record.source === "simulated").length} records · clearly labeled</small></div><button class="btn small danger" data-action="remove-sample">Remove</button></div><div class="entry-row"><div class="app-icon" style="background:#3fa985">U</div><div><strong>User-entered records</strong><small>${state.sessions.length} sessions · ${state.reflections.length} reflections</small></div><span></span></div><p class="sub" style="margin-top:12px">Kaizen cannot read iOS Screen Time, inspect browser history, monitor other apps, or enforce limits.</p></div><div class="card"><h2>Export</h2><p class="sub">Download apps, settings, usage, sessions, reflections, tags, limits, experiments, and weekly reviews as JSON.</p><button class="btn primary" style="margin-top:13px" data-action="export-data">Export my data</button></div><div class="card"><h2>Storage</h2><p class="sub">The local server stores data in SQLite and the browser keeps a fallback copy. There are no cloud accounts or third-party trackers.</p></div><div class="card peach"><h2>Clear all saved data</h2><p class="sub">This removes usage, sessions, reflections, experiments, and reviews. Apps remain available as an empty starting point.</p><button class="btn danger" style="margin-top:13px" data-action="clear-all">Clear everything</button></div></div></section>`;
 }
@@ -380,6 +380,19 @@ function openExperiment(existing = null) {
   modal(`${modalHead(existing ? "Adjust experiment" : "Choose one small change", "Specific, short, and optional works best.")}<form id="experimentForm" data-id="${existing?.id || ""}"><div class="field"><label>Small adjustment</label><input id="experimentTitle" required value="${esc(experiment.title)}" placeholder="Pause before short-video apps at night"></div><div class="field"><label>When or where does it apply?</label><input id="experimentSituation" value="${esc(experiment.situation || "")}" placeholder="After waking, after 10 p.m., while studying…"></div><div class="field"><label>Apps or websites</label><div class="filter-bar">${state.apps.map((app) => `<button type="button" class="chip ${experiment.appIds.includes(app.id) ? "active" : ""}" data-pick-app="${app.id}">${esc(app.name)}</button>`).join("")}</div></div><div class="field"><label>Try it for</label><select id="experimentDuration"><option value="3" ${experiment.durationDays === 3 ? "selected" : ""}>3 days</option><option value="5" ${experiment.durationDays === 5 ? "selected" : ""}>5 days</option><option value="7" ${experiment.durationDays === 7 ? "selected" : ""}>7 days</option></select></div><div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">${existing ? "Save adjustment" : "Start experiment"}</button></div></form>`, "Kaizen experiment");
 }
 
+function openGuidedExperiment(area) {
+  const copy = { focus: ["Finish something important", "What do you want to make room for?"], sleep: ["Wind down more easily", "What would make bedtime feel calmer?"], connection: ["Connect with someone", "Who or what kind of connection matters?"], presence: ["Be present for a moment", "What moment do you want back?"] }[area] || ["Use time with intention", "What would feel more worthwhile?"];
+  modal(`${modalHead(copy[0], "Three answers create a small, testable practice.")}<form id="guidedExperimentForm" data-area="${area}"><div class="field"><label>Which app usually pulls you away?</label><select id="guidedApp">${appOptions("")}</select></div><div class="field"><label>When does this usually happen?</label><select id="guidedMoment"><option value="morning">First thing in the morning</option><option value="work">While studying or working</option><option value="break">During a short break</option><option value="night">Late at night</option><option value="stress">When stressed or bored</option></select></div><div class="field"><label>${copy[1]}</label><input id="guidedInstead" required placeholder="For example: finish one problem, call a friend, fall asleep"></div><div class="field"><label>How small should the first attempt be?</label><select id="guidedSize"><option value="tiny">Tiny · one pause</option><option value="gentle" selected>Gentle · 10 minutes</option><option value="focused">Focused · 20 minutes</option></select></div><div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">Create my experiment</button></div></form>`, "Guided Kaizen experiment");
+}
+
+function saveGuidedExperiment(form) {
+  const appId = $("#guidedApp").value; const app = appById(appId); const moment = $("#guidedMoment").value; const instead = $("#guidedInstead").value.trim(); const size = $("#guidedSize").value;
+  const momentText = { morning: "in the morning", work: "while studying or working", break: "during a short break", night: "late at night", stress: "when stressed or bored" }[moment];
+  const action = size === "tiny" ? "take one breath and choose" : size === "focused" ? "wait 20 minutes and do this first" : "wait 10 minutes and do this first";
+  const experiment = { id: uid("experiment"), title: `${action}: ${instead}`, question: `When ${app.name} pulls me away ${momentText}, does pausing help me ${instead}?`, situation: `${app.name} · ${momentText}`, appIds: [appId], durationDays: 5, startDate: iso(), status: "active", checks: [], source: "guided-survey" };
+  state.experiments.filter((item) => item.status === "active").forEach((item) => { item.status = "stopped"; }); state.experiments.push(experiment); save("Your experiment is ready"); closeModal(); render();
+}
+
 function openExperimentCheck(id) {
   const experiment = state.experiments.find((item) => item.id === id);
   modal(`${modalHead("Tiny daily check-in", experiment.title)}<form id="experimentCheckForm" data-id="${id}"><div class="field"><label>Did you try it today?</label><select id="checkTried"><option value="yes">Yes</option><option value="no">Not today</option></select></div><div class="field"><label>How did it feel?</label><select id="checkFeeling"><option value="helpful">Helpful</option><option value="neutral">Neutral</option><option value="difficult">Difficult</option></select></div><div class="field"><label>Optional note</label><textarea id="checkNote" placeholder="One sentence is enough"></textarea></div><div class="modal-actions"><button type="button" class="btn secondary" data-close>Skip</button><button class="btn primary" type="submit">Save check-in</button></div></form>`, "Experiment check-in");
@@ -409,7 +422,7 @@ function openOnboarding(reset = false) {
   if (reset || !onboardingDraft) onboardingDraft = { name: state.user.name || "", email: state.user.email || "", focusAreas: [...(state.onboarding?.focusAreas || [])], moments: [...(state.onboarding?.moments || [])], pace: state.onboarding?.pace || "gentle", tone: state.onboarding?.tone || "encouraging" };
   if (reset) onboardingStep = 0;
   const steps = [
-    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Small changes begin with noticing.</h1><p>Tell Kaizen what you want from your screen time. Your answers stay on this device and shape your daily practices.</p></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><p class="privacy-note">This creates a local profile only. Kaizen does not send email or create a cloud account.</p>`,
+    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Small changes begin with noticing.</h1><p>Tell Kaizen what you want from your screen time. Your answers shape your daily practices.</p></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">I already have a profile</button><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this computer. It is not password-protected or a secure cloud account.</p>`,
     `${pandaMessage("What would feel better?", "Choose all that matter. There is no ideal answer.")}<div class="survey-grid">${[["focus","Focus without distraction","深"],["sleep","Rest and sleep","眠"],["connection","Meaningful connection","結"],["presence","Be more present","今"],["mood","Handle stress or boredom","心"],["time","Use time intentionally","時"]].map(([value,label,mark])=>`<button type="button" class="survey-choice ${onboardingDraft.focusAreas.includes(value)?"selected":""}" data-survey="focusAreas" data-value="${value}"><b>${mark}</b><span>${label}</span></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">間</span><h1>When is it hardest to choose?</h1><p>Select the moments when screen time most often drifts from your intention.</p></div><div class="survey-list">${[["morning","First thing in the morning"],["focus","While studying or working"],["breaks","During short breaks"],["social","When I feel disconnected"],["stress","When stressed or bored"],["night","Late at night"]].map(([value,label])=>`<button type="button" class="survey-row ${onboardingDraft.moments.includes(value)?"selected":""}" data-survey="moments" data-value="${value}"><span>${label}</span><i>${onboardingDraft.moments.includes(value)?"✓":"＋"}</i></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">歩</span><h1>Choose your pace.</h1><p>Daily practices should fit your life, not take it over.</p></div><div class="survey-list">${[["tiny","Tiny","One action under 2 minutes"],["gentle","Gentle","A small adjustment today"],["focused","Focused","A more deliberate challenge"]].map(([value,label,detail])=>`<button type="button" class="survey-row ${onboardingDraft.pace===value?"selected":""}" data-survey="pace" data-value="${value}"><span><strong>${label}</strong><small>${detail}</small></span><i>${onboardingDraft.pace===value?"●":"○"}</i></button>`).join("")}</div>`,
@@ -427,16 +440,30 @@ function saveGoalStatus(status) {
   save(status === "tried" ? "Small practice recorded" : "No pressure—try again tomorrow"); render();
 }
 
+async function loadExistingProfile() {
+  const emailInput = $("#onboardEmail"); const email = emailInput?.value.trim().toLowerCase();
+  if (!email || !emailInput.checkValidity()) { emailInput?.reportValidity(); return; }
+  try {
+    const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } });
+    const payload = await response.json();
+    if (!payload.state) { toast("No local profile was found for that email"); return; }
+    state = migrateLegacy(payload.state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); lastSynced = JSON.stringify(state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
+  } catch { toast("The local profile server is unavailable"); }
+}
+
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button.dataset.survey) {
     const key = button.dataset.survey; const value = button.dataset.value;
     if (Array.isArray(onboardingDraft[key])) onboardingDraft[key] = onboardingDraft[key].includes(value) ? onboardingDraft[key].filter((item) => item !== value) : [...onboardingDraft[key], value]; else onboardingDraft[key] = value;
-    openOnboarding(); return;
+    if (Array.isArray(onboardingDraft[key])) { button.classList.toggle("selected", onboardingDraft[key].includes(value)); const mark = button.querySelector("i"); if (mark) mark.textContent = onboardingDraft[key].includes(value) ? "✓" : "＋"; }
+    else { $$(`[data-survey="${key}"]`).forEach((item) => { item.classList.toggle("selected", item.dataset.value === value); const mark = item.querySelector("i"); if (mark) mark.textContent = item.dataset.value === value ? "●" : "○"; }); }
+    return;
   }
   if (button.dataset.view) { currentView = button.dataset.view; history.replaceState(null, "", `#${currentView}`); closeModal(); render(); $("#app").focus(); return; }
   const action = button.dataset.action;
+  if (action === "load-profile") { loadExistingProfile(); return; }
   if (action === "onboard-back") { onboardingStep = Math.max(0, onboardingStep - 1); openOnboarding(); return; }
   if (action === "onboard-next") {
     if (onboardingStep === 0) { const name = $("#onboardName").value.trim(); const email = $("#onboardEmail").value.trim(); if (!name || !$("#onboardEmail").checkValidity()) { $("#onboardEmail").reportValidity(); return; } onboardingDraft.name = name; onboardingDraft.email = email; }
@@ -466,6 +493,7 @@ document.addEventListener("click", (event) => {
   if (action === "edit-session") openSessionForm("log", state.sessions.find((item) => item.id === button.dataset.id));
   if (action === "delete-record") confirmAction("Delete this entry?", "This removes the selected local record and cannot be undone.", "delete-record", button.dataset.id, button.dataset.kind);
   if (action === "new-experiment") openExperiment();
+  if (action === "guided-experiment") openGuidedExperiment(button.dataset.area);
   if (action === "edit-experiment") openExperiment(state.experiments.find((item) => item.id === button.dataset.id));
   if (action === "experiment-checkin") openExperimentCheck(button.dataset.id);
   if (action === "experiment-summary") openExperimentSummary(button.dataset.id);
@@ -498,6 +526,7 @@ document.addEventListener("submit", (event) => {
   if (form.id === "experimentForm") saveExperimentForm(form);
   if (form.id === "experimentCheckForm") saveExperimentCheck(form);
   if (form.id === "weeklyReviewForm") saveWeeklyReview();
+  if (form.id === "guidedExperimentForm") saveGuidedExperiment(form);
   if (form.id === "goalFeedbackForm") { const record = todaysGoal().record; record.feeling = $("#goalFeeling").value; record.note = $("#goalNote").value.trim(); if (record.feeling === "not-tried") record.status = "skipped"; save("Daily check-in saved"); closeModal(); render(); }
 });
 

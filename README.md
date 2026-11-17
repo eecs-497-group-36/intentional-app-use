@@ -62,6 +62,6 @@ See [USER_GUIDE.md](USER_GUIDE.md) for product instructions and [DEVELOPER_GUIDE
 
 - All automatic-looking usage history is simulated; real sessions must be entered by the user.
 - Limits are reflective cues, not enforcement.
-- The backend is local and has no accounts, authentication, cloud sync, or multi-user authorization.
+- The local backend separates saved profiles by normalized email, so returning users on the same computer/server can reload their journal and settings. Email is only a local profile key: there is no password authentication, authorization, cloud sync, or secure cross-device account system.
 - The local server should not be exposed directly to the public internet.
 - Frontend browser automation is not yet part of the repository test suite.

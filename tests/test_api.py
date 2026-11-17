@@ -27,13 +27,13 @@ class ApiTests(unittest.TestCase):
         self.thread.join(timeout=2)
         self.temp_dir.cleanup()
 
-    def request_json(self, path, method="GET", payload=None):
+    def request_json(self, path, method="GET", payload=None, profile=None):
         body = None if payload is None else json.dumps(payload).encode("utf-8")
         request = Request(
             self.base_url + path,
             data=body,
             method=method,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **({"X-Kaizen-Profile": profile} if profile else {})},
         )
         with urlopen(request, timeout=2) as response:
             return response.status, dict(response.headers), json.load(response)
@@ -66,6 +66,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(context.exception.code, 422)
         error = json.load(context.exception)
         self.assertEqual(error["error"]["message"], "State validation failed.")
+
+    def test_profile_header_keeps_accounts_separate(self):
+        state = valid_state()
+        self.request_json("/api/state", "PUT", {"state": state}, "maya@example.com")
+        _, _, maya = self.request_json("/api/state", profile="maya@example.com")
+        _, _, alex = self.request_json("/api/state", profile="alex@example.com")
+        self.assertEqual(maya["state"], state)
+        self.assertIsNone(alex["state"])
 
     def test_reset_removes_saved_state(self):
         self.request_json("/api/state", "PUT", {"state": valid_state()})

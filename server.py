@@ -198,6 +198,12 @@ class StateStore:
                     revision INTEGER NOT NULL DEFAULT 1,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS profile_state (
+                    email TEXT PRIMARY KEY,
+                    state_json TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 1,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS audit_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     event_type TEXT NOT NULL,
@@ -211,11 +217,12 @@ class StateStore:
                 ("schema_version", str(SCHEMA_VERSION)),
             )
 
-    def get_state(self) -> dict[str, Any]:
+    def get_state(self, profile: str | None = None) -> dict[str, Any]:
         with self._lock, self.connect() as connection:
-            row = connection.execute(
-                "SELECT state_json, revision, updated_at FROM app_state WHERE id = 1"
-            ).fetchone()
+            if profile:
+                row = connection.execute("SELECT state_json, revision, updated_at FROM profile_state WHERE email = ?", (profile,)).fetchone()
+            else:
+                row = connection.execute("SELECT state_json, revision, updated_at FROM app_state WHERE id = 1").fetchone()
         if row is None:
             return {"state": None, "revision": 0, "updated_at": None}
         return {
@@ -224,15 +231,21 @@ class StateStore:
             "updated_at": row["updated_at"],
         }
 
-    def save_state(self, state: dict[str, Any]) -> dict[str, Any]:
+    def save_state(self, state: dict[str, Any], profile: str | None = None) -> dict[str, Any]:
         encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
         now = utc_now()
         with self._lock, self.connect() as connection:
-            current = connection.execute(
-                "SELECT revision FROM app_state WHERE id = 1"
-            ).fetchone()
+            current = connection.execute("SELECT revision FROM profile_state WHERE email = ?", (profile,)).fetchone() if profile else connection.execute("SELECT revision FROM app_state WHERE id = 1").fetchone()
             revision = (current["revision"] if current else 0) + 1
-            connection.execute(
+            if profile:
+                connection.execute("""
+                INSERT INTO profile_state(email, state_json, revision, updated_at)
+                VALUES(?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET
+                    state_json = excluded.state_json, revision = excluded.revision,
+                    updated_at = excluded.updated_at
+                """, (profile, encoded, revision, now))
+            else:
+                connection.execute(
                 """
                 INSERT INTO app_state(id, state_json, revision, updated_at)
                 VALUES(1, ?, ?, ?)
@@ -243,13 +256,16 @@ class StateStore:
                 """,
                 (encoded, revision, now),
             )
-            self._audit(connection, "state_saved", {"revision": revision})
+            self._audit(connection, "state_saved", {"revision": revision, "profile": profile or "default"})
         return {"revision": revision, "updated_at": now}
 
-    def reset(self) -> None:
+    def reset(self, profile: str | None = None) -> None:
         with self._lock, self.connect() as connection:
-            connection.execute("DELETE FROM app_state WHERE id = 1")
-            self._audit(connection, "state_reset", {})
+            if profile:
+                connection.execute("DELETE FROM profile_state WHERE email = ?", (profile,))
+            else:
+                connection.execute("DELETE FROM app_state WHERE id = 1")
+            self._audit(connection, "state_reset", {"profile": profile or "default"})
 
     def events(self, limit: int = 25) -> list[dict[str, Any]]:
         limit = max(1, min(limit, 100))
@@ -305,6 +321,11 @@ def make_handler(store: StateStore):
             )
             super().end_headers()
 
+        def profile_key(self) -> str | None:
+            """Return the normalized local profile email supplied by the client."""
+            value = self.headers.get("X-Kaizen-Profile", "").strip().lower()
+            return value[:254] if "@" in value else None
+
         def do_GET(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
             if path == "/api/health":
@@ -317,9 +338,9 @@ def make_handler(store: StateStore):
                     }
                 )
             elif path == "/api/state":
-                self.send_json(store.get_state())
+                self.send_json(store.get_state(self.profile_key()))
             elif path == "/api/export":
-                payload = store.get_state()
+                payload = store.get_state(self.profile_key())
                 self.send_json(
                     payload,
                     headers={
@@ -350,12 +371,12 @@ def make_handler(store: StateStore):
                     {"errors": errors},
                 )
                 return
-            result = store.save_state(state)
+            result = store.save_state(state, self.profile_key())
             self.send_json({"ok": True, **result})
 
         def do_POST(self) -> None:  # noqa: N802
             if urlparse(self.path).path == "/api/reset":
-                store.reset()
+                store.reset(self.profile_key())
                 self.send_json({"ok": True})
             else:
                 self.send_error_json(HTTPStatus.NOT_FOUND, "API endpoint not found.")

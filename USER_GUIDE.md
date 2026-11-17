@@ -105,3 +105,5 @@ Settings lets you:
 Clearing everything requires confirmation. Apps remain as an empty starting point.
 
 When started with `python3 server.py`, changes are stored in local SQLite and cached in the browser. If the backend is unavailable, the browser continues with local-only storage.
+
+Each email receives a separate local SQLite profile. Use **I already have a profile** on the welcome screen to reload that profile on the same computer and server. This is not a secure online account: email addresses are not verified, there are no passwords, and profiles do not sync to another device.

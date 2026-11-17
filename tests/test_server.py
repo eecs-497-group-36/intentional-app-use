@@ -138,6 +138,16 @@ class StoreTests(unittest.TestCase):
         result = self.store.save_state(valid_state())
         self.assertEqual(result["revision"], 2)
 
+    def test_email_profiles_are_isolated(self):
+        maya = valid_state()
+        alex = valid_state()
+        alex["profiles"]["maya"]["name"] = "Alex"
+        self.store.save_state(maya, "maya@example.com")
+        self.store.save_state(alex, "alex@example.com")
+        self.assertEqual(self.store.get_state("maya@example.com")["state"], maya)
+        self.assertEqual(self.store.get_state("alex@example.com")["state"], alex)
+        self.assertIsNone(self.store.get_state()["state"])
+
     def test_reset_removes_state_and_records_event(self):
         self.store.save_state(valid_state())
         self.store.reset()

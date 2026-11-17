@@ -193,7 +193,7 @@ The server:
 - Adds CSP, frame, referrer, and MIME-sniffing headers
 - Persists a revision number and audit event per save
 
-It has no production authentication, authorization, accounts, or conflict resolution. It should not be exposed directly to the public internet.
+SQLite state is separated by the `X-Kaizen-Profile` email header. This supports multiple returning profiles for a local classroom demo, but the email is not verified and there is no password, production authentication, authorization, cloud sync, or conflict resolution. It must not be exposed directly to the public internet.
 
 ## Adding features
 
