@@ -1,0 +1,61 @@
+:root{
+  --ink:#243047;
+  --blue:#6674dc;
+  --mint:#56b99b;
+  --bg:#f8f6ff;
+  --line:#e8e4f2;
+}
+
+body{
+  background:
+    radial-gradient(circle at 8% 9%,rgba(170,225,207,.35),transparent 22rem),
+    radial-gradient(circle at 94% 12%,rgba(192,191,244,.3),transparent 25rem),
+    #f8f6ff;
+}
+
+.side{
+  background:rgba(255,255,255,.88);
+  backdrop-filter:blur(18px);
+  border-right-color:#e9e4f3;
+}
+
+.brand{color:#29334c}.brand b{
+  background:linear-gradient(145deg,#dff7ee,#e9e8ff);
+  color:#4a9c82;
+  box-shadow:0 7px 18px rgba(86,185,155,.2);
+}
+
+.sample{background:#fff4da;color:#806126}.nav button{transition:.2s ease}.nav button:hover{transform:translateX(3px)}
+.nav button.active{background:linear-gradient(135deg,#ecefff,#e5f8f1);color:#4f5cc7;box-shadow:inset 0 0 0 1px #dedff5}
+.profile{box-shadow:0 8px 25px rgba(63,53,105,.08);border-color:#e4dff0}
+.hero h2,.top h1,.card h3{color:#222d46}.stat,.card{border-color:#e9e4f2;box-shadow:0 12px 36px rgba(54,45,91,.07)}
+.card{transition:transform .2s ease,box-shadow .2s ease}.card:hover{transform:translateY(-2px);box-shadow:0 16px 42px rgba(54,45,91,.1)}
+.stat{position:relative;overflow:hidden}.stat:after{content:"";position:absolute;width:65px;height:65px;border-radius:50%;right:-22px;top:-25px;background:rgba(255,255,255,.5)}
+.stat:nth-child(1){background:linear-gradient(145deg,#edf2ff,#e6edff)}.stat:nth-child(2){background:linear-gradient(145deg,#e9faf4,#e1f6ef)}.stat:nth-child(3){background:linear-gradient(145deg,#f5efff,#eee8ff)}.stat:nth-child(4){background:linear-gradient(145deg,#fff1ec,#ffebe6)}
+.btn{transition:transform .18s ease,filter .18s ease;box-shadow:0 5px 13px rgba(74,85,170,.08)}.btn:hover{transform:translateY(-2px)}.btn.primary{background:linear-gradient(135deg,#6474dc,#7f6fd1)}
+.bar{background:linear-gradient(#8f98ed,#6575dc);box-shadow:0 7px 16px rgba(101,117,220,.2)}.today .bar{background:linear-gradient(#70d0b3,#43a989)}
+.insight{background:linear-gradient(135deg,#eefaf6,#f0efff);border-color:#d9e9e5}.track i{background:linear-gradient(90deg,#6e7cdf,#55b99b)}
+.modal-bg{backdrop-filter:blur(8px);background:rgba(29,34,57,.58)}.modal{border:1px solid rgba(255,255,255,.8);box-shadow:0 30px 100px rgba(36,33,68,.35)}
+
+.companion-fab{
+  position:fixed;right:22px;bottom:22px;z-index:60;display:flex;align-items:center;gap:10px;
+  border:1px solid #ddd8ed;background:rgba(255,255,255,.94);padding:7px 14px 7px 7px;border-radius:999px;
+  box-shadow:0 15px 45px rgba(52,45,87,.2);color:#3f4966;font-weight:800;cursor:pointer;transition:.2s ease;
+}
+.companion-fab:hover{transform:translateY(-4px) rotate(-1deg);box-shadow:0 20px 50px rgba(52,45,87,.27)}
+.companion-fab img{width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 5px 5px rgba(42,37,65,.13))}
+.companion-fab span{font-size:12px}.companion-fab small{display:block;color:#738098;font-weight:600;margin-top:2px}
+
+.panda-prompt{display:grid;grid-template-columns:118px 1fr;gap:14px;align-items:center;margin:8px 0 19px}
+.panda-prompt img{width:125px;height:125px;object-fit:contain;filter:drop-shadow(0 10px 10px rgba(48,42,75,.15));animation:pandaFloat 3s ease-in-out infinite}
+.panda-bubble{position:relative;background:linear-gradient(135deg,#effaf6,#f0f0ff);border:1px solid #d9e9e6;border-radius:18px 18px 18px 5px;padding:15px;color:#45536c;font-size:13px;line-height:1.5}
+.panda-bubble strong{display:block;color:#26334d;font-size:15px;margin-bottom:4px}
+.panda-name{display:inline-flex;background:#e9f8f2;color:#318468;border-radius:99px;padding:4px 8px;font-size:10px;font-weight:850;letter-spacing:.05em;text-transform:uppercase;margin-bottom:7px}
+@keyframes pandaFloat{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-7px) rotate(1deg)}}
+
+.entry.ref .entrybox{background:linear-gradient(135deg,#fff,#f3fbf8);border-color:#d9ebe5}.chip.active,.tag.on{background:linear-gradient(135deg,#edf0ff,#e7f8f2)}
+
+@media(max-width:700px){
+  .companion-fab{right:12px;bottom:12px;padding:5px}.companion-fab img{width:45px;height:45px}.companion-fab span{display:none}
+  .panda-prompt{grid-template-columns:84px 1fr;gap:8px}.panda-prompt img{width:90px;height:90px}.panda-bubble{padding:12px;font-size:12px}
+}
