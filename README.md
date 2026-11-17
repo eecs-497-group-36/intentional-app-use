@@ -69,3 +69,11 @@ See [USER_GUIDE.md](USER_GUIDE.md) for product instructions and [DEVELOPER_GUIDE
 - The local backend separates saved profiles by normalized email, so returning users on the same computer/server can reload their journal and settings. Email is only a local profile key: there is no password authentication, authorization, cloud sync, or secure cross-device account system.
 - The local server should not be exposed directly to the public internet.
 - Frontend browser automation is not yet part of the repository test suite.
+
+## Team handoff
+
+Kaizen is ready for teammates to run and extend. Start it from the repository root with `python3 server.py`, then visit `http://localhost:8000`. The account screen offers sign-up or returning-profile sign-in. Create a profile, complete the survey, search the app catalog or type any app or website name to add it, select the time to reclaim, and finish the personalization questions. Today shows a daily action based on those answers. Record whether it was tried; it appears in Journal. Insights shows the weekly usage and progress report. Apps and Settings let users edit targets, limits, export, and clear their own saved records.
+
+Each email is a local profile key on that server. This class prototype has no password or email verification. Use separate emails for independent profiles; do not deploy the server publicly. To install on iPhone, host the app over HTTPS, open it in Safari, then use **Share → Add to Home Screen**. It cannot read or block other iOS apps.
+
+Developers can start with `app.js` for the UI, `nature.css` for visual styles, and `server.py` for the local JSON API and SQLite profile storage. Run backend checks with `python3 -m unittest discover -s tests -v`. The API state is validated in `server.py`; keep changes compatible with the v4 state shape and update tests when changing its contract.

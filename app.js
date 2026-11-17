@@ -460,7 +460,7 @@ function openOnboarding(reset = false) {
   const steps = [
     `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Create your Kaizen profile.</h1><p>Sign up to shape a personal screen-time practice, or sign in to continue a journal already stored on this server.</p><span id="accountStatus" class="account-status"><i></i> Checking account storage…</span></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">Sign in to an existing profile</button><p id="accountMessage" class="account-message" aria-live="polite"></p><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this server. It has no password or email verification, so it is not production authentication.</p>`,
     `${pandaMessage("What would feel better?", "Choose all that matter. There is no ideal answer.")}<div class="survey-grid">${[["focus","Focus without distraction","深"],["sleep","Rest and sleep","眠"],["connection","Meaningful connection","結"],["presence","Be more present","今"],["mood","Handle stress or boredom","心"],["time","Use time intentionally","時"]].map(([value,label,mark])=>`<button type="button" class="survey-choice ${onboardingDraft.focusAreas.includes(value)?"selected":""}" data-survey="focusAreas" data-value="${value}"><b>${mark}</b><span>${label}</span></button>`).join("")}</div>`,
-    `<div class="onboard-hero compact"><span class="onboard-kanji">選</span><h1>Where do you want time back?</h1><p>Select every app you want to use more intentionally, then choose a realistic daily target.</p></div><div class="app-pick-grid">${state.apps.map((app)=>`<button type="button" class="app-pick ${onboardingDraft.targetAppIds.includes(app.id)?"selected":""}" data-survey="targetAppIds" data-value="${app.id}">${appIcon(app)}<span>${esc(app.name)}</span><i>${onboardingDraft.targetAppIds.includes(app.id)?"✓":"＋"}</i></button>`).join("")}</div><div class="field survey-time"><label>How much time would you like back each day?</label><div class="choice-grid">${[15,30,60,90].map((minutes)=>`<button type="button" class="choice ${onboardingDraft.timeBackMinutes===minutes?"selected":""}" data-survey="timeBackMinutes" data-value="${minutes}">${fmt(minutes)}</button>`).join("")}</div></div>`,
+    `<div class="onboard-hero compact"><span class="onboard-kanji">選</span><h1>Where do you want time back?</h1><p>Search for any app or website, or type a name to add it. Select every one you want to use more intentionally.</p></div><div class="field"><label>Find or add an app or website</label><input id="surveyAppSearch" type="search" placeholder="Search apps, websites, or type a name…" autocomplete="off"></div><div class="survey-add-row"><button type="button" class="btn secondary" data-action="add-survey-app">＋ Add <span id="surveyTypedName">an app</span></button><small>Any app or website name works.</small></div><div class="app-pick-grid">${state.apps.map((app)=>`<button type="button" class="app-pick ${onboardingDraft.targetAppIds.includes(app.id)?"selected":""}" data-survey="targetAppIds" data-value="${app.id}" data-survey-app-name="${esc(app.name.toLowerCase())}">${appIcon(app)}<span>${esc(app.name)}</span><i>${onboardingDraft.targetAppIds.includes(app.id)?"✓":"＋"}</i></button>`).join("")}</div><div class="field survey-time"><label>How much time would you like back each day?</label><div class="choice-grid">${[15,30,60,90].map((minutes)=>`<button type="button" class="choice ${onboardingDraft.timeBackMinutes===minutes?"selected":""}" data-survey="timeBackMinutes" data-value="${minutes}">${fmt(minutes)}</button>`).join("")}</div></div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">間</span><h1>When is it hardest to choose?</h1><p>Select the moments when screen time most often drifts from your intention.</p></div><div class="survey-list">${[["morning","First thing in the morning"],["focus","While studying or working"],["breaks","During short breaks"],["social","When I feel disconnected"],["stress","When stressed or bored"],["night","Late at night"]].map(([value,label])=>`<button type="button" class="survey-row ${onboardingDraft.moments.includes(value)?"selected":""}" data-survey="moments" data-value="${value}"><span>${label}</span><i>${onboardingDraft.moments.includes(value)?"✓":"＋"}</i></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">歩</span><h1>Choose your pace.</h1><p>Daily practices should fit your life, not take it over.</p></div><div class="survey-list">${[["tiny","Tiny","One action under 2 minutes"],["gentle","Gentle","A small adjustment today"],["focused","Focused","A more deliberate challenge"]].map(([value,label,detail])=>`<button type="button" class="survey-row ${onboardingDraft.pace===value?"selected":""}" data-survey="pace" data-value="${value}"><span><strong>${label}</strong><small>${detail}</small></span><i>${onboardingDraft.pace===value?"●":"○"}</i></button>`).join("")}</div>`,
     `<div class="onboard-hero"><span class="onboard-kanji">始</span><h1>Your practice is ready.</h1><p>Each day Kaizen will offer one different, optional action based on your focus, chosen apps, and desired time back.</p></div><div class="onboard-summary"><span>${onboardingDraft.focusAreas.length || 1} focus areas</span><span>${onboardingDraft.targetAppIds.length} selected apps</span><span>${fmt(onboardingDraft.timeBackMinutes)} back each day</span><span>${esc(onboardingDraft.pace)} pace</span></div>`
@@ -476,6 +476,20 @@ function saveGoalStatus(status) {
   const existing = state.dailyGoals.find((item) => item.date === iso());
   if (existing) existing.status = status; else state.dailyGoals.push({ date: iso(), area: goal.area, appId: goal.app?.id || "", text: goal.text, status, feeling: "" });
   save(status === "tried" ? "Small practice recorded" : "No pressure—try again tomorrow"); render();
+}
+
+function addSurveyApp() {
+  const input = $("#surveyAppSearch"); const name = input?.value.trim();
+  if (!name) { input?.focus(); toast("Type an app or website name first"); return; }
+  let app = state.apps.find((item) => item.name.toLowerCase() === name.toLowerCase());
+  if (!app) {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "app";
+    app = { id: `${slug}-${Math.random().toString(36).slice(2,6)}`, name, category: "Other", icon: name.slice(0,1).toUpperCase(), color: COLORS[state.apps.length % COLORS.length], purpose: "", concern: "", tags: [], limit: 0 };
+    state.apps.push(app);
+  }
+  if (!onboardingDraft.targetAppIds.includes(app.id)) onboardingDraft.targetAppIds.push(app.id);
+  openOnboarding();
+  toast(`${app.name} added to your selection`);
 }
 
 async function loadExistingProfile() {
@@ -520,6 +534,7 @@ document.addEventListener("click", (event) => {
   if (button.dataset.view) { currentView = button.dataset.view; history.replaceState(null, "", `#${currentView}`); closeModal(); render(); $("#app").focus(); return; }
   const action = button.dataset.action;
   if (action === "load-profile") { loadExistingProfile(); return; }
+  if (action === "add-survey-app") { addSurveyApp(); return; }
   if (action === "sign-out") { clearTimeout(syncTimer); signedInEmail = ""; localStorage.removeItem(AUTH_KEY); localStorage.removeItem(STORAGE_KEY); state = emptyState(); state.user = { name: "", email: "", weekStartsOn: 1 }; state.onboarding.completed = false; onboardingDraft = null; onboardingStep = 0; lastSynced = ""; render(); return; }
   if (action === "onboard-back") { onboardingStep = Math.max(0, onboardingStep - 1); openOnboarding(); return; }
   if (action === "onboard-next") {
@@ -564,6 +579,11 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  if (event.target.id === "surveyAppSearch") {
+    const query = event.target.value.trim().toLowerCase();
+    $$("[data-survey-app-name]").forEach((row) => row.classList.toggle("hidden", query && !row.dataset.surveyAppName.includes(query)));
+    const typed = $("#surveyTypedName"); if (typed) typed.textContent = query ? `“${event.target.value.trim()}”` : "an app";
+  }
   if (event.target.id === "appSearch") {
     const query = event.target.value.toLowerCase();
     $$('[data-app-search]').forEach((row) => row.classList.toggle("hidden", !row.dataset.appSearch.includes(query)));
