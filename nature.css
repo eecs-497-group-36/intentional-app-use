@@ -1,0 +1,20 @@
+/* Japanese modernism: timber, paper, ink, and one sakura accent. */
+:root{--pink:#ff4f91;--pink2:#ffb4ce;--soft:rgba(255,79,145,.12);--radius:1px;--shadow:0 16px 42px rgba(0,0,0,.32);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",-apple-system,BlinkMacSystemFont,sans-serif}
+body{background:linear-gradient(90deg,rgba(42,22,19,.16),transparent 28%,rgba(42,22,19,.11) 72%,transparent),repeating-linear-gradient(93deg,#080707 0,#0b0909 46px,#0d0909 47px,#090707 92px)}
+body:before{opacity:.3;background:repeating-linear-gradient(91deg,transparent 0 31px,rgba(173,115,91,.025) 32px,transparent 34px),repeating-linear-gradient(0deg,transparent 0 83px,rgba(255,255,255,.008) 84px)}
+.app-shell{background:rgba(8,7,7,.8);border-color:rgba(255,255,255,.12)}
+.brand-mark{border-radius:0;transform:none;background:var(--pink);color:#080607;box-shadow:7px 7px 0 rgba(255,79,145,.12);font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:700}
+.brand-lockup strong,.page-head h1,.card h2,.card h3,.modal h2,.metric-value{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif;font-weight:600}
+.brand-lockup strong i{margin-left:5px;color:var(--pink);font-size:11px;font-style:normal;font-weight:500;letter-spacing:.14em}
+.brand-lockup small,.metric-label,.field label,.field>span,.day-bar span,.timeline-item time,.evidence,.tab-bar button small{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",ui-monospace,sans-serif;letter-spacing:.12em}
+.page-head{border-bottom:1px solid var(--line);padding-bottom:17px}.page-head h1{font-weight:500;letter-spacing:-.04em}.page-head h1:after{content:" /";font-family:"Hiragino Mincho ProN",serif;font-size:.55em}
+.card,.card.soft,.card.mint,.card.peach{border-radius:0;background:linear-gradient(105deg,rgba(31,22,21,.78),rgba(13,12,12,.96));box-shadow:none}.card:before{content:"";position:absolute;left:0;top:0;width:26px;height:1px;background:var(--pink)}.card:hover{transform:translateY(-1px);box-shadow:10px 10px 0 rgba(255,79,145,.035)}
+.hero-total{border-radius:0;background:linear-gradient(90deg,rgba(66,32,31,.78),rgba(17,13,13,.97)),repeating-linear-gradient(92deg,transparent 0 17px,rgba(255,255,255,.018) 18px);box-shadow:12px 12px 0 rgba(255,79,145,.055)}.hero-total:after{border-radius:0;right:0;bottom:0;width:55px;height:55px;border:0;border-right:1px solid var(--pink);border-bottom:1px solid var(--pink)}
+.intent-split div,.quick-action,.timeline-card,.empty,.panda-message,.choice,.field input,.field select,.field textarea,.search,.btn,.chip,.source-pill,.status-pill,.tag,.app-icon,.insight-icon,.experiment-checks span,.toast{border-radius:0}
+.quick-action{background:rgba(16,14,14,.9)}.quick-action:hover{transform:translateX(3px);background:rgba(31,21,23,.9)}
+.btn{letter-spacing:.035em}.btn.primary{background:var(--pink);box-shadow:5px 5px 0 rgba(255,79,145,.16)}.btn:hover{transform:translate(-1px,-1px)}.btn:active{transform:translate(1px,1px)}
+.tab-bar button{border-radius:0}.tab-bar button.active{transform:none;border-top:1px solid var(--pink);background:linear-gradient(rgba(255,79,145,.11),transparent)}
+.progress,.mini-progress,.progress i,.mini-progress i,.day-bar i,.legend-row i{border-radius:0}.day-bar i{background:linear-gradient(#ff8ab5,var(--pink))}
+.modal{border-radius:0;background:linear-gradient(105deg,#211918,#0e0d0d 55%)}.modal-handle{border-radius:0;height:1px;background:var(--pink)}.close{border-radius:0}.close:hover{transform:none;color:var(--pink)}
+.timeline-item:before,.sync-dot{border-radius:0}.avatar-button{border-radius:50%;box-shadow:none}.avatar-button:hover{transform:translateY(-2px)}
+@media(min-width:700px){.app-shell,.tab-bar,.modal{border-radius:0}.app-shell{box-shadow:18px 18px 0 rgba(37,19,17,.42)}}
