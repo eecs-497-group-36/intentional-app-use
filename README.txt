@@ -1,10 +1,9 @@
 Kaizen — screen-time reflection through small, sustainable improvements.
 
-Run:
-  cd ~/Downloads/eecs497/intentional-app-use
-  python3 server.py
+Extract the ZIP, open a terminal in the extracted directory, and run:
 
-Open http://localhost:8000
+  python3 server.py --db .data/demo.sqlite3
 
-Usage history included on first launch is simulated and labeled. User-entered
-sessions and reflections are stored in local SQLite with a browser fallback.
+Open http://localhost:8000. Create a profile to start with empty activity.
+The app can reopen offline after the first successful online load installs
+its application shell. Profile changes are stored in SQLite and in the browser.

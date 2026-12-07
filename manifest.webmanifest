@@ -2,7 +2,7 @@
   "name": "Kaizen Screen-Time Reflection",
   "short_name": "Kaizen",
   "description": "Small, sustainable improvements in how you use apps and websites.",
-  "start_url": "/#today",
+  "start_url": "./#today",
   "display": "standalone",
   "background_color": "#090809",
   "theme_color": "#ff4f91",
