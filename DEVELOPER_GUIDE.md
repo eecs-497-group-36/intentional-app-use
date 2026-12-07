@@ -107,7 +107,7 @@ The current schema is version 4 and represents one user workspace:
   metNeed: "yes" | "somewhat" | "no",
   tags: [],
   note,
-  source: "user-entered"
+  source: "simulated" | "user-entered"
 }
 ```
 
@@ -126,6 +126,7 @@ The current schema is version 4 and represents one user workspace:
   smallChange,
   note,
   tags: [],
+  source: "simulated" | "user-entered",
   sessionId // optional
 }
 ```
@@ -199,7 +200,7 @@ SQLite state is separated by the `X-Kaizen-Profile` email header. This supports 
 
 ### Add a state field
 
-1. Add it to `createSeedState()` and `emptyState()`.
+1. Add it to `emptyState()`.
 2. Add a fallback in `migrateLegacy()`.
 3. Validate it in `validate_v4_state()` if required.
 4. Add a validation test.
@@ -250,7 +251,7 @@ The SQLite database is ignored by Git under `.data/`.
 
 ## Testing priorities
 
-The Python suite currently tests backend schema validation, legacy compatibility, persistence, revisions, reset, export, events, and HTTP error handling.
+The Python suite tests the API, SQLite storage, schema validation, and demo ZIP contents. Run the frontend regression suite with `node --test tests/test_app.cjs`.
 
 Recommended next step: add Playwright browser tests for:
 
