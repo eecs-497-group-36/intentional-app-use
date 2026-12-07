@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = "kaizen_screen_time_v4";
 const AUTH_KEY = "kaizen_signed_in_email";
-const DAY_MS = 86400000;
+const PENDING_KEY = "kaizen_pending_profile";
 const COLORS = ["#5968d8", "#3fa985", "#ec8c68", "#9471cf", "#d29b35", "#4d8bc8"];
 const CATEGORIES = ["Social", "Entertainment", "Learning", "Productivity", "Communication", "News", "Other"];
 const CONTEXT_TAGS = ["bored", "stressed", "waiting", "social", "studying", "relaxing"];
@@ -22,7 +22,12 @@ const iso = (date = new Date()) => {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
 };
-const offsetDate = (days) => iso(new Date(Date.now() - days * DAY_MS));
+function offsetDate(days, date = new Date()) {
+  const localDay = new Date(date);
+  localDay.setHours(12, 0, 0, 0);
+  localDay.setDate(localDay.getDate() - days);
+  return iso(localDay);
+}
 const uid = (prefix = "id") => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 const esc = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 const fmt = (minutes = 0) => {
@@ -47,75 +52,90 @@ function seedApps() {
   ];
 }
 
-function createSeedState() {
-  const apps = seedApps();
-  const bases = { tiktok: 39, instagram: 29, youtube: 47, canvas: 32, messages: 18, spotify: 25 };
-  const usage = [];
-  for (let day = 0; day < 14; day += 1) {
-    apps.forEach((app, index) => {
-      if (app.id === "spotify" && day % 2) return;
-      const minutes = Math.max(5, bases[app.id] + ((day * 7 + index * 11) % 19) - 9);
-      usage.push({
-        id: `sample_${day}_${app.id}`,
-        appId: app.id,
-        date: offsetDate(day),
-        minutes,
-        source: "simulated",
-        intentional: ["canvas", "messages", "spotify"].includes(app.id) || (day + index) % 3 === 0 ? "intentional" : "automatic"
-      });
-    });
-  }
+function emptyState() {
   return {
     version: 4,
-    user: { name: "Maya", email: "", weekStartsOn: 1 },
-    apps,
-    usage,
-    sessions: [
-      { id: "session_seed_1", appId: "youtube", date: offsetDate(2), reason: "Understand virtual memory", plannedMinutes: 25, actualMinutes: 34, planned: true, metNeed: "yes", tags: ["studying"], note: "The walkthrough helped me get unstuck.", source: "user-entered" },
-      { id: "session_seed_2", appId: "tiktok", date: offsetDate(3), reason: "Take a short break", plannedMinutes: 10, actualMinutes: 31, planned: true, metNeed: "somewhat", tags: ["stressed", "relaxing"], note: "It was relaxing at first, then felt automatic.", source: "user-entered" },
-      { id: "session_seed_3", appId: "instagram", date: offsetDate(1), reason: "Reply to two friends", plannedMinutes: 15, actualMinutes: 14, planned: true, metNeed: "yes", tags: ["social"], note: "I left after I finished what I came for.", source: "user-entered" }
-    ],
-    reflections: [
-      { id: "reflection_seed_1", type: "session", date: offsetDate(3), appId: "tiktok", intentional: "automatic", lookingFor: "A break from a difficult assignment", metNeed: "somewhat", smallChange: "Set a timer before opening it at night", note: "I noticed I was avoiding the first step of my assignment.", sessionId: "session_seed_2", tags: ["stressed"] },
-      { id: "reflection_seed_2", type: "session", date: offsetDate(2), appId: "youtube", intentional: "intentional", lookingFor: "A clear explanation", metNeed: "yes", smallChange: "Save useful course videos to a focused playlist", note: "This felt aligned with what I needed.", sessionId: "session_seed_1", tags: ["studying"] },
-      { id: "reflection_seed_3", type: "daily", date: offsetDate(1), appId: "instagram", intentional: "intentional", unexpected: "Nothing—this was close to what I expected.", lookingFor: "Connection", metNeed: "yes", smallChange: "Open it with one person in mind", note: "A short, positive check-in.", tags: ["social"] }
-    ],
-    experiments: [],
+    user: { name: "", email: "", weekStartsOn: 1 },
+    apps: seedApps(),
+    usage: [], sessions: [], reflections: [], experiments: [],
     dailyReflections: [], weeklyReviews: [], dailyGoals: [], activeSession: null,
     onboarding: { completed: false, focusAreas: [], targetAppIds: [], timeBackMinutes: 30, moments: [], pace: "gentle", tone: "encouraging" },
-    meta: { sampleData: true, createdAt: new Date().toISOString() }
+    meta: { sampleData: false, createdAt: new Date().toISOString() }
   };
 }
 
-function emptyState() {
-  const fresh = createSeedState();
-  return { ...fresh, usage: [], sessions: [], reflections: [], experiments: [], dailyReflections: [], weeklyReviews: [], dailyGoals: [], activeSession: null, meta: { sampleData: false, createdAt: new Date().toISOString() } };
+const legacySampleReflections = new Set([
+  "m1", "m2", "m3", "j1", "j2", "a1", "nia1", "owen1", "lucia1", "marcus1",
+  "priya1", "ben1", "aisha1", "diego1", "hannah1", "noah1", "fatima1", "ethan1",
+  "zoe1", "caleb1", "mei1", "gabriel1", "elena1", "jamal1", "sophie1", "ravi1",
+  "morgan1", "taylor1", "imani1", "liam1", "ren1"
+]);
+
+function isSample(record, collection) {
+  if (record.source === "simulated") return true;
+  if (collection === "usage") return /^sample_(?:[0-9]|1[0-3])_(?:tiktok|instagram|youtube|canvas|messages|spotify)$/.test(record.id);
+  if (collection === "sessions") return /^session_seed_[1-3]$/.test(record.id);
+  return /^reflection_seed_[1-3]$/.test(record.id) || legacySampleReflections.has(record.id);
+}
+
+function normalizeActivity(snapshot) {
+  for (const collection of ["usage", "sessions", "reflections"]) {
+    snapshot[collection] = snapshot[collection].map((record) => ({
+      ...record,
+      source: isSample(record, collection) ? "simulated" : "user-entered",
+      ...(collection === "sessions" && record.planned === false ? { plannedMinutes: 0 } : {})
+    }));
+  }
+  snapshot.meta = {
+    ...snapshot.meta,
+    sampleData: ["usage", "sessions", "reflections"].some((key) => snapshot[key].some((record) => record.source === "simulated"))
+  };
+  return snapshot;
 }
 
 function migrateLegacy(raw) {
-  if (!raw || typeof raw !== "object") return createSeedState();
+  if (!raw || typeof raw !== "object") return emptyState();
   if (raw.version === 4 && Array.isArray(raw.apps)) {
     const defaults = emptyState();
-    return { ...defaults, ...raw, user: { ...defaults.user, ...(raw.user || {}) }, onboarding: { ...defaults.onboarding, ...(raw.onboarding || {}) }, apps: raw.apps || [], usage: raw.usage || [], sessions: raw.sessions || [], reflections: raw.reflections || [], experiments: (raw.experiments || []).filter((item) => item.id !== "experiment_seed_1"), dailyReflections: raw.dailyReflections || [], weeklyReviews: raw.weeklyReviews || [], dailyGoals: raw.dailyGoals || [] };
+    return normalizeActivity({ ...defaults, ...raw, user: { ...defaults.user, ...(raw.user || {}) }, onboarding: { ...defaults.onboarding, ...(raw.onboarding || {}) }, apps: raw.apps || [], usage: raw.usage || [], sessions: raw.sessions || [], reflections: raw.reflections || [], experiments: (raw.experiments || []).filter((item) => item.id !== "experiment_seed_1"), dailyReflections: raw.dailyReflections || [], weeklyReviews: raw.weeklyReviews || [], dailyGoals: raw.dailyGoals || [] });
   }
   if (raw.profiles) {
     const legacy = raw.profiles[raw.selected] || raw.profiles.maya || Object.values(raw.profiles)[0];
-    const next = createSeedState();
+    const next = emptyState();
     if (!legacy) return next;
-    const byName = Object.fromEntries(next.apps.map((app) => [app.name.toLowerCase(), app.id]));
+    const byName = new Map(next.apps.map((app) => [app.name.toLowerCase(), app.id]));
+    for (const { app } of [...(legacy.usage || []), ...(legacy.reflections || [])]) {
+      const name = String(app || "Other");
+      if (byName.has(name.toLowerCase())) continue;
+      const id = uid("app");
+      next.apps.push({ id, name, category: "Other", icon: name[0].toUpperCase(), color: COLORS[next.apps.length % COLORS.length], purpose: "", concern: "", tags: [], limit: 0 });
+      byName.set(name.toLowerCase(), id);
+    }
     next.user.name = (legacy.name || "Maya").split(" ")[0];
-    next.usage = (legacy.usage || []).map((record, index) => ({ id: `legacy_${index}_${record.date}`, appId: byName[String(record.app).toLowerCase()] || "other", date: record.date, minutes: Number(record.minutes) || 0, source: "simulated", intentional: /course|study|project|friend|family/i.test(record.reason || "") ? "intentional" : "automatic" }));
-    next.reflections = (legacy.reflections || []).map((reflection) => ({ id: reflection.id || uid("reflection"), type: "daily", date: reflection.date, appId: byName[String(reflection.app).toLowerCase()] || "other", intentional: reflection.worth === "No" ? "automatic" : "intentional", lookingFor: reflection.reason || "", metNeed: String(reflection.worth || "Somewhat").toLowerCase(), smallChange: "", note: reflection.feeling || "", tags: [] }));
+    next.usage = (legacy.usage || []).map((record, index) => ({ id: `legacy_${index}_${record.date}`, appId: byName.get(String(record.app || "Other").toLowerCase()), date: record.date, minutes: Number(record.minutes) || 0, source: record.source || "simulated", intentional: /course|study|project|friend|family/i.test(record.reason || "") ? "intentional" : "automatic" }));
+    next.reflections = (legacy.reflections || []).map((reflection) => ({ id: reflection.id || uid("reflection"), type: "daily", date: reflection.date, appId: byName.get(String(reflection.app || "Other").toLowerCase()), intentional: reflection.worth === "No" ? "automatic" : "intentional", lookingFor: reflection.reason || "", metNeed: String(reflection.worth || "Somewhat").toLowerCase(), smallChange: "", note: reflection.feeling || "", tags: [], source: reflection.source }));
     next.apps = next.apps.map((app) => ({ ...app, limit: Number(legacy.limits?.[app.name]) || app.limit, ...(legacy.purposes?.[app.name] ? { purpose: legacy.purposes[app.name].purpose || app.purpose, concern: legacy.purposes[app.name].concern || "", tags: legacy.purposes[app.name].tags || app.tags } : {}) }));
-    return next;
+    return normalizeActivity(next);
   }
-  return createSeedState();
+  return emptyState();
 }
 
 let signedInEmail = localStorage.getItem(AUTH_KEY) || "";
 let state;
-try { state = signedInEmail ? migrateLegacy(JSON.parse(localStorage.getItem(STORAGE_KEY))) : emptyState(); } catch { state = emptyState(); }
-if (!signedInEmail) { state.user = { name: "", email: "", weekStartsOn: 1 }; state.onboarding.completed = false; }
+try {
+  const snapshot = signedInEmail ? JSON.parse(localStorage.getItem(STORAGE_KEY)) : null;
+  const matchesProfile = !snapshot?.user?.email || snapshot.user.email.toLowerCase() === signedInEmail;
+  if (matchesProfile && (Array.isArray(snapshot?.apps) && snapshot.version === 4 || snapshot?.profiles)) {
+    state = migrateLegacy(snapshot);
+  }
+} catch (error) {
+  console.info("Could not read the local profile snapshot.", error);
+}
+if (!state) {
+  localStorage.removeItem(PENDING_KEY);
+  state = emptyState();
+}
+if (signedInEmail) state.user.email ||= signedInEmail;
 const validViews = ["today", "apps", "journal", "insights", "settings"];
 let currentView = validViews.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today";
 let journalSearch = "";
@@ -123,6 +143,7 @@ let journalApp = "all";
 let journalKind = "all";
 let syncTimer = null;
 let lastSynced = "";
+let syncRequest = null;
 let pauseTimer = null;
 let onboardingStep = 0;
 let onboardingDraft = null;
@@ -137,6 +158,7 @@ function recordsBetween(startDaysAgo, endDaysAgo = 0) {
 function todayUsage(appId) { return sum(recordsForDate(iso()).filter((record) => !appId || record.appId === appId)); }
 function save(message) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  localStorage.setItem(PENDING_KEY, signedInEmail);
   scheduleSync();
   if (message) toast(message);
 }
@@ -145,34 +167,67 @@ function scheduleSync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncBackend, 350);
 }
-async function syncBackend(force = false) {
+function hasPendingSave() {
+  return Boolean(signedInEmail && localStorage.getItem(PENDING_KEY) === signedInEmail);
+}
+async function syncBackend() {
+  while (syncRequest) await syncRequest;
+  if (!hasPendingSave()) return true;
+  const email = signedInEmail;
   const encoded = JSON.stringify(state);
-  if (!force && encoded === lastSynced) return;
   setSyncStatus("saving");
-  try {
-    const response = await fetch("/api/state", { method: "PUT", headers: profileHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ state }) });
-    if (!response.ok) throw new Error(`Save failed: ${response.status}`);
-    lastSynced = encoded;
-    setSyncStatus("synced");
-  } catch (error) {
-    console.info("Using local browser storage.", error);
-    setSyncStatus("local");
-  }
+  syncRequest = (async () => {
+    try {
+      const response = await fetch("/api/state", { method: "PUT", headers: profileHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ state }) });
+      if (!response.ok) throw new Error(`Save failed: ${response.status}`);
+      if (signedInEmail === email) {
+        lastSynced = encoded;
+        if (JSON.stringify(state) === encoded) localStorage.removeItem(PENDING_KEY);
+        setSyncStatus(hasPendingSave() ? "saving" : "synced");
+      }
+      return true;
+    } catch (error) {
+      console.info("Using local browser storage.", error);
+      setSyncStatus("local");
+      return false;
+    } finally {
+      syncRequest = null;
+    }
+  })();
+  return syncRequest;
+}
+function acceptSavedProfile(snapshot) {
+  state = migrateLegacy(snapshot);
+  state.user.email ||= signedInEmail;
+  const encoded = JSON.stringify(state);
+  lastSynced = encoded;
+  localStorage.setItem(STORAGE_KEY, encoded);
+  if (encoded !== JSON.stringify(snapshot)) save();
 }
 async function hydrate() {
   if (!signedInEmail) return;
+  if (hasPendingSave()) { await syncBackend(); return; }
+  const email = signedInEmail;
+  const initialState = JSON.stringify(state);
   try {
     const response = await fetch("/api/state", { headers: profileHeaders({ Accept: "application/json" }) });
     if (!response.ok) throw new Error(`Load failed: ${response.status}`);
     const payload = await response.json();
+    if (signedInEmail !== email || hasPendingSave() || JSON.stringify(state) !== initialState) return;
     if (payload.state) {
-      state = migrateLegacy(payload.state);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      lastSynced = JSON.stringify(state);
-      render();
-      if (payload.state.version !== 4) syncBackend(true);
-    } else syncBackend(true);
-    setSyncStatus("synced");
+      acceptSavedProfile(payload.state);
+      if (JSON.stringify(state) === initialState) {
+        setSyncStatus("synced");
+      } else if (document.activeElement?.id === "journalSearch") {
+        $("#journalApp").innerHTML = journalAppOptions();
+        updateJournalResults();
+      } else {
+        if ($(".onboarding") && state.onboarding.completed) { onboardingDraft = null; closeModal(); }
+        render();
+      }
+    } else if (state.onboarding.completed) {
+      save();
+    }
   } catch (error) {
     console.info("Backend unavailable; continuing locally.", error);
     setSyncStatus("local");
@@ -197,7 +252,7 @@ async function checkAccountServer() {
   catch { node.innerHTML = `<i></i> Offline · new profiles stay in this browser`; node.className = "account-status offline"; }
 }
 function appIcon(app, size = "") { return `<div class="app-icon ${size}" style="background:${esc(app.color)}">${esc(app.icon)}</div>`; }
-function sourceTag(source) { return `<span class="tag">${source === "simulated" ? "sample usage" : "user-entered"}</span>`; }
+const sourceLabel = (source) => source === "simulated" ? "sample" : "user-entered";
 
 function render() {
   document.body.classList.toggle("auth-locked", !signedInEmail);
@@ -207,7 +262,7 @@ function render() {
   if (currentView === "settings" && state.onboarding?.completed) $("#app .stack")?.insertAdjacentHTML("afterbegin", `<div class="card"><div class="card-head"><div><h2>Your Kaizen profile</h2><p class="sub">${esc(state.user.name)} · ${esc(state.user.email || "Local profile")}</p></div><span class="app-icon" style="background:#ff4f91">改</span></div><p class="sub">Daily practices draw from ${state.onboarding.focusAreas.length} selected focus areas. Your profile stays local.</p><div class="button-row" style="margin-top:13px"><button class="btn secondary" data-action="retake-survey">Update goals survey</button><button class="btn danger" data-action="sign-out">Sign out</button></div></div>`);
   if (currentView === "insights") $("#app > section > .stack")?.insertAdjacentHTML("afterbegin", renderProgressReport());
   $$(".tab-bar button").forEach((button) => button.classList.toggle("active", button.dataset.view === currentView));
-  setSyncStatus(lastSynced ? "synced" : "local");
+  setSyncStatus(hasPendingSave() || !lastSynced ? "local" : "synced");
   if (!state.onboarding?.completed && !$(".onboarding")) setTimeout(openOnboarding, 0);
 }
 
@@ -263,7 +318,7 @@ function renderToday() {
   const byApp = Object.entries(groupSum(today, "appId")).sort((a, b) => b[1] - a[1]);
   const activeExperiment = state.experiments.find((experiment) => experiment.status === "active");
   return `<section>
-    <div class="page-head"><div><h1>Today</h1><p>${prettyDate(iso())} · one small change at a time</p></div><span class="source-pill">Sample + entered data</span></div>
+    <div class="page-head"><div><h1>Today</h1><p>${prettyDate(iso())} · one small change at a time</p></div>${today.length ? `<span class="source-pill">${usageSourceLabel(today)}</span>` : ""}</div>
     ${state.activeSession ? renderActiveSession() : ""}
     <div class="stack">
       ${renderDailyGoal()}
@@ -277,10 +332,15 @@ function renderToday() {
   </section>`;
 }
 
+function usageSourceLabel(records) {
+  const sources = new Set(records.map((record) => sourceLabel(record.source)));
+  return sources.size > 1 ? "sample + user-entered" : [...sources][0] || "";
+}
+
 function usageRow(app, minutes, total) {
   const todayRecords = recordsForDate(iso()).filter((record) => record.appId === app.id);
   const intentional = sum(todayRecords.filter((record) => record.intentional === "intentional"));
-  return `<div class="usage-row" data-action="app-detail" data-id="${esc(app.id)}">${appIcon(app)}<div><strong>${esc(app.name)}</strong><small>${esc(app.category)} · ${intentional >= minutes / 2 ? "mostly intentional" : "mostly automatic"}</small><div class="mini-progress"><i style="width:${Math.min(100, minutes / Math.max(total, 1) * 100)}%;background:${esc(app.color)}"></i></div></div><div class="minutes">${fmt(minutes)}<small>${todayRecords.some((record) => record.source === "user-entered") ? "mixed sources" : "sample"}</small></div></div>`;
+  return `<div class="usage-row" data-action="app-detail" data-id="${esc(app.id)}">${appIcon(app)}<div><strong>${esc(app.name)}</strong><small>${esc(app.category)} · ${intentional >= minutes / 2 ? "mostly intentional" : "mostly automatic"}</small><div class="mini-progress"><i style="width:${Math.min(100, minutes / Math.max(total, 1) * 100)}%;background:${esc(app.color)}"></i></div></div><div class="minutes">${fmt(minutes)}<small>${usageSourceLabel(todayRecords)}</small></div></div>`;
 }
 function renderLimitProgress(today) {
   const limited = state.apps.filter((app) => app.limit > 0);
@@ -307,23 +367,32 @@ function appListRow(app, recent) {
   return `<div class="app-row" data-app-search="${esc(`${app.name} ${app.category} ${app.tags.join(" ")}`.toLowerCase())}">${appIcon(app)}<div><strong>${esc(app.name)}</strong><small>${esc(app.category)} · ${fmt(average)}/day average</small><div>${app.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div></div><div class="minutes"><button class="btn small secondary" data-action="app-detail" data-id="${esc(app.id)}">Open</button></div></div>`;
 }
 
-function renderJournal() {
+function renderJournalResults() {
   const combined = [
     ...state.reflections.map((item) => ({ ...item, kind: "reflection" })),
     ...state.sessions.map((item) => ({ ...item, kind: "session" })),
     ...(state.dailyGoals || []).map((item) => ({ ...item, kind: "goal", appId: item.appId || "" }))
   ].filter((item) => {
     const app = appById(item.appId);
-    const haystack = `${app.name} ${app.category} ${item.text || ""} ${item.note || ""} ${item.lookingFor || ""} ${(item.tags || []).join(" ")}`.toLowerCase();
+    const haystack = `${app.name} ${app.category} ${item.text || item.reason || ""} ${item.note || ""} ${item.lookingFor || ""} ${(item.tags || []).join(" ")}`.toLowerCase();
     return (!journalSearch || haystack.includes(journalSearch)) && (journalApp === "all" || item.appId === journalApp) && (journalKind === "all" || item.kind === journalKind || item.intentional === journalKind);
   }).sort((a, b) => b.date.localeCompare(a.date));
-  return `<section><div class="page-head"><div><h1>Journal</h1><p>Screen-time sessions and reflections, connected by date</p></div><button class="btn primary small" data-action="daily-reflection">＋ Reflect</button></div><div class="stack"><div class="card"><input class="search" id="journalSearch" type="search" value="${esc(journalSearch)}" placeholder="Search app, tag, or reflection"><div class="filter-bar" style="margin-top:10px"><button class="chip ${journalKind === "all" ? "active" : ""}" data-journal-kind="all">All</button><button class="chip ${journalKind === "reflection" ? "active" : ""}" data-journal-kind="reflection">Reflections</button><button class="chip ${journalKind === "session" ? "active" : ""}" data-journal-kind="session">Sessions</button><button class="chip ${journalKind === "intentional" ? "active" : ""}" data-journal-kind="intentional">Intentional</button><button class="chip ${journalKind === "automatic" ? "active" : ""}" data-journal-kind="automatic">Automatic</button></div><div class="field" style="margin:8px 0 0"><select id="journalApp"><option value="all">All apps</option>${state.apps.map((app) => `<option value="${esc(app.id)}" ${journalApp === app.id ? "selected" : ""}>${esc(app.name)}</option>`).join("")}</select></div></div><div class="card"><div class="timeline">${combined.length ? combined.map(timelineItem).join("") : emptyInline("Nothing matches these filters", "Try another filter or add a screen-time reflection.")}</div></div></div></section>`;
+  return combined.length ? combined.map(timelineItem).join("") : emptyInline("Nothing matches these filters", "Try another filter or add a screen-time reflection.");
+}
+function updateJournalResults() {
+  $("#journalResults").innerHTML = renderJournalResults();
+}
+function journalAppOptions() {
+  return `<option value="all">All apps</option>${state.apps.map((app) => `<option value="${esc(app.id)}" ${journalApp === app.id ? "selected" : ""}>${esc(app.name)}</option>`).join("")}`;
+}
+function renderJournal() {
+  return `<section><div class="page-head"><div><h1>Journal</h1><p>Screen-time sessions and reflections, connected by date</p></div><button class="btn primary small" data-action="daily-reflection">＋ Reflect</button></div><div class="stack"><div class="card"><input class="search" id="journalSearch" type="search" aria-label="Search journal" value="${esc(journalSearch)}" placeholder="Search app, tag, or reflection"><div class="filter-bar" style="margin-top:10px"><button class="chip ${journalKind === "all" ? "active" : ""}" data-journal-kind="all" aria-pressed="${journalKind === "all"}">All</button><button class="chip ${journalKind === "reflection" ? "active" : ""}" data-journal-kind="reflection" aria-pressed="${journalKind === "reflection"}">Reflections</button><button class="chip ${journalKind === "session" ? "active" : ""}" data-journal-kind="session" aria-pressed="${journalKind === "session"}">Sessions</button><button class="chip ${journalKind === "intentional" ? "active" : ""}" data-journal-kind="intentional" aria-pressed="${journalKind === "intentional"}">Intentional</button><button class="chip ${journalKind === "automatic" ? "active" : ""}" data-journal-kind="automatic" aria-pressed="${journalKind === "automatic"}">Automatic</button></div><div class="field" style="margin:8px 0 0"><select id="journalApp" aria-label="Filter journal by app">${journalAppOptions()}</select></div></div><div class="card"><div class="timeline" id="journalResults">${renderJournalResults()}</div></div></div></section>`;
 }
 function timelineItem(item) {
   const app = appById(item.appId);
   if (item.kind === "goal") return `<article class="timeline-item goal"><time>${prettyDate(item.date)} · daily practice</time><div class="timeline-card"><h3>${item.status === "tried" ? "Tried" : "Skipped"} · ${esc(item.text)}</h3>${item.feeling ? `<p><b>How it felt:</b> ${esc(item.feeling)}</p>` : ""}${item.note ? `<p>${esc(item.note)}</p>` : ""}</div></article>`;
-  if (item.kind === "session") return `<article class="timeline-item session"><time>${prettyDate(item.date)} · user-entered session</time><div class="timeline-card"><h3>${esc(app.name)} · ${fmt(item.actualMinutes)}</h3><p><b>Opened for:</b> ${esc(item.reason || "Not recorded")}</p><p>${item.plannedMinutes ? `Planned ${fmt(item.plannedMinutes)} · ` : ""}${item.metNeed ? `Need met: ${esc(item.metNeed)}` : ""}</p><div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-session" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="session" data-id="${item.id}">Delete</button></div></div></article>`;
-  return `<article class="timeline-item"><time>${prettyDate(item.date)} · reflection</time><div class="timeline-card"><h3>${esc(app.name)} · <span class="tag ${item.intentional === "automatic" ? "automatic" : "intentional"}">${esc(item.intentional || "not marked")}</span></h3>${item.lookingFor ? `<p><b>Looking for:</b> ${esc(item.lookingFor)}</p>` : ""}${item.note ? `<p>${esc(item.note)}</p>` : ""}${item.smallChange ? `<p><b>Small next step:</b> ${esc(item.smallChange)}</p>` : ""}<div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-reflection" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="reflection" data-id="${item.id}">Delete</button></div></div></article>`;
+  if (item.kind === "session") return `<article class="timeline-item session"><time>${prettyDate(item.date)} · ${sourceLabel(item.source)} session</time><div class="timeline-card"><h3>${esc(app.name)} · ${fmt(item.actualMinutes)}</h3><p><b>Opened for:</b> ${esc(item.reason || "Not recorded")}</p><p>${item.planned && item.plannedMinutes ? `Planned ${fmt(item.plannedMinutes)} · ` : ""}${item.metNeed ? `Need met: ${esc(item.metNeed)}` : ""}</p><div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-session" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="session" data-id="${item.id}">Delete</button></div></div></article>`;
+  return `<article class="timeline-item"><time>${prettyDate(item.date)} · ${sourceLabel(item.source)} reflection</time><div class="timeline-card"><h3>${esc(app.name)} · <span class="tag ${item.intentional === "automatic" ? "automatic" : "intentional"}">${esc(item.intentional || "not marked")}</span></h3>${item.lookingFor ? `<p><b>Looking for:</b> ${esc(item.lookingFor)}</p>` : ""}${item.note ? `<p>${esc(item.note)}</p>` : ""}${item.smallChange ? `<p><b>Small next step:</b> ${esc(item.smallChange)}</p>` : ""}<div>${(item.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div><div class="timeline-actions"><button class="btn small secondary" data-action="edit-reflection" data-id="${item.id}">Edit</button><button class="btn small danger" data-action="delete-record" data-kind="reflection" data-id="${item.id}">Delete</button></div></div></article>`;
 }
 
 function renderInsights() {
@@ -340,13 +409,21 @@ function computeInsights() {
   const recentSessions = state.sessions.filter((session) => session.date >= offsetDate(13));
   const study = recentSessions.filter((session) => session.tags?.includes("studying"));
   const studyIntentional = study.filter((session) => session.planned || state.reflections.some((reflection) => reflection.sessionId === session.id && reflection.intentional === "intentional"));
-  const planned = recentSessions.filter((session) => session.plannedMinutes > 0 && session.actualMinutes > 0);
+  const planned = recentSessions.filter((session) => session.planned && session.plannedMinutes > 0 && session.actualMinutes > 0);
   const over = planned.filter((session) => session.actualMinutes > session.plannedMinutes);
   const automaticByApp = Object.entries(groupSum(state.usage.filter((record) => record.date >= offsetDate(6) && record.intentional === "automatic"), "appId")).sort((a, b) => b[1] - a[1]);
   const topAutomatic = automaticByApp[0];
   const result = [];
   if (topAutomatic) result.push({ icon: "◎", title: `${appById(topAutomatic[0]).name} had the most automatic time`, body: `${fmt(topAutomatic[1])} was marked automatic or unplanned. This describes the records, not the reason behind them.`, evidence: "the last 7 days of usage labels" });
-  if (study.length) result.push({ icon: "⌁", title: "Study sessions were usually intentional", body: `${studyIntentional.length} of ${study.length} study-tagged sessions were planned or connected to an intentional reflection.`, evidence: `${study.length} study-tagged sessions from the last 14 days` });
+  if (study.length) {
+    const studyRatio = studyIntentional.length / study.length;
+    const title = studyRatio === 0 ? "No study sessions were marked intentional"
+      : studyRatio < 0.5 ? "Fewer than half of study sessions were intentional"
+      : studyRatio === 0.5 ? "Half of study sessions were intentional"
+      : studyRatio === 1 ? "All study sessions were intentional"
+      : "Most study sessions were intentional";
+    result.push({ icon: "⌁", title, body: `${studyIntentional.length} of ${study.length} study-tagged sessions were planned or connected to an intentional reflection.`, evidence: `${study.length} study-tagged sessions from the last 14 days` });
+  }
   if (planned.length) result.push({ icon: "↗", title: over.length > planned.length / 2 ? "Planned sessions often ran longer" : "Planned and actual time were usually close", body: `${over.length} of ${planned.length} planned sessions went beyond the intended duration.`, evidence: `${planned.length} sessions with both planned and actual time` });
   if (!result.length) result.push({ icon: "·", title: "More records will reveal patterns", body: "Log a few sessions and mark whether they felt intentional. Insights stay descriptive and traceable to your data.", evidence: "the records currently available" });
   return result;
@@ -357,7 +434,7 @@ function renderWeeklyReview() {
 }
 
 function renderExperimentCard(experiment, compact) {
-  const days = Array.from({ length: experiment.durationDays }, (_, index) => offsetDate(-index + Math.round((new Date(iso()) - new Date(experiment.startDate)) / DAY_MS)));
+  const days = Array.from({ length: experiment.durationDays }, (_, index) => offsetDate(-index, new Date(`${experiment.startDate}T12:00:00`)));
   const todayCheck = experiment.checks.find((check) => check.date === iso());
   return `<div class="card experiment"><div class="card-head"><div><span class="status-pill">Kaizen experiment</span><h3 style="margin-top:8px">${esc(experiment.title)}</h3><p class="sub">${esc(experiment.situation || "Any relevant moment")} · ${experiment.durationDays} days</p></div><button class="btn small text" data-action="edit-experiment" data-id="${experiment.id}">Edit</button></div><div class="experiment-checks">${days.map((date) => { const check = experiment.checks.find((item) => item.date === date); return `<span class="${check ? check.tried ? "done" : "missed" : ""}" title="${prettyDate(date)}">${check ? check.tried ? "✓" : "–" : "·"}</span>`; }).join("")}</div><div class="button-row">${todayCheck ? `<span class="status-pill">Checked in today</span>` : `<button class="btn mint" data-action="experiment-checkin" data-id="${experiment.id}">Daily check-in</button>`}<button class="btn secondary" data-action="experiment-summary" data-id="${experiment.id}">${compact ? "Review" : "Summarize"}</button></div></div>`;
 }
@@ -367,7 +444,10 @@ function renderGuidedExperimentCard() {
 }
 
 function renderSettings() {
-  return `<section><div class="page-head"><div><h1>Settings</h1><p>Data sources, export, and clear controls</p></div><span class="status-pill" data-sync-status><span class="sync-dot"></span>Checking…</span></div><div class="stack"><div class="card"><h2>Data sources</h2><div class="entry-row"><div class="app-icon" style="background:#d29b35">S</div><div><strong>Simulated usage</strong><small>${state.usage.filter((record) => record.source === "simulated").length} records · clearly labeled</small></div><button class="btn small danger" data-action="remove-sample">Remove</button></div><div class="entry-row"><div class="app-icon" style="background:#3fa985">U</div><div><strong>User-entered records</strong><small>${state.sessions.length} sessions · ${state.reflections.length} reflections</small></div><span></span></div><p class="sub" style="margin-top:12px">Kaizen cannot read iOS Screen Time, inspect browser history, monitor other apps, or enforce limits.</p></div><div class="card"><h2>Export</h2><p class="sub">Download apps, settings, usage, sessions, reflections, tags, limits, experiments, and weekly reviews as JSON.</p><button class="btn primary" style="margin-top:13px" data-action="export-data">Export my data</button></div><div class="card"><h2>Storage</h2><p class="sub">The local server stores data in SQLite and the browser keeps a fallback copy. There are no cloud accounts or third-party trackers.</p></div><div class="card peach"><h2>Clear all saved data</h2><p class="sub">This removes usage, sessions, reflections, experiments, and reviews. Apps remain available as an empty starting point.</p><button class="btn danger" style="margin-top:13px" data-action="clear-all">Clear everything</button></div></div></section>`;
+  const counts = (source) => ["usage", "sessions", "reflections"].map((key) => state[key].filter((record) => record.source === source).length);
+  const [sampleUsage, sampleSessions, sampleReflections] = counts("simulated");
+  const [personalUsage, personalSessions, personalReflections] = counts("user-entered");
+  return `<section><div class="page-head"><div><h1>Settings</h1><p>Data sources, export, and clear controls</p></div><span class="status-pill" data-sync-status><span class="sync-dot"></span>Checking…</span></div><div class="stack"><div class="card"><h2>Data sources</h2><div class="entry-row"><div class="app-icon" style="background:#d29b35">S</div><div><strong>Sample records</strong><small>${sampleUsage} usage records · ${sampleSessions} sessions · ${sampleReflections} reflections</small></div><button class="btn small danger" data-action="remove-sample">Remove</button></div><div class="entry-row"><div class="app-icon" style="background:#3fa985">U</div><div><strong>User-entered records</strong><small>${personalUsage} usage records · ${personalSessions} sessions · ${personalReflections} reflections</small></div><span></span></div><p class="sub" style="margin-top:12px">Kaizen cannot read iOS Screen Time, inspect browser history, monitor other apps, or enforce limits.</p></div><div class="card"><h2>Export</h2><p class="sub">Download apps, settings, usage, sessions, reflections, tags, limits, experiments, and weekly reviews as JSON.</p><button class="btn primary" style="margin-top:13px" data-action="export-data">Export my data</button></div><div class="card"><h2>Storage</h2><p class="sub">The local server stores data in SQLite and the browser keeps a fallback copy. There are no cloud accounts or third-party trackers.</p></div><div class="card peach"><h2>Clear saved activity</h2><p class="sub">This removes usage, sessions, reflections, experiments, and reviews. Your profile and app settings are kept.</p><button class="btn danger" style="margin-top:13px" data-action="clear-all">Clear activity</button></div></div></section>`;
 }
 
 function emptyInline(title, body) { return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(body)}</p></div>`; }
@@ -382,8 +462,8 @@ function appOptions(selected = "") { return state.apps.map((app) => `<option val
 function tagsPicker(selected = []) { return `<div class="filter-bar">${CONTEXT_TAGS.map((tag) => `<button type="button" class="chip ${selected.includes(tag) ? "active" : ""}" data-pick-tag="${tag}">${tag}</button>`).join("")}</div>`; }
 
 function openSessionForm(mode = "log", existing = null) {
-  const session = existing || { appId: state.apps[0]?.id, date: iso(), reason: "", plannedMinutes: 15, actualMinutes: 15, planned: mode === "plan", metNeed: "somewhat", tags: [], note: "" };
-  modal(`${modalHead(existing ? "Edit session" : mode === "plan" ? "Start with intention" : "Log a screen-time session", mode === "plan" ? "A reason and a rough time are enough." : "Approximate is okay—keep it quick.")}<form id="sessionForm" data-mode="${mode}" data-id="${existing?.id || ""}"><div class="field"><label>App or website</label><select id="sessionApp" required>${appOptions(session.appId)}</select></div><div class="field"><label>What are you opening it for?</label><input id="sessionReason" value="${esc(session.reason)}" placeholder="Relax, reply to someone, study…"></div><div class="field-grid"><div class="field"><label>${mode === "plan" ? "Intended minutes" : "Planned minutes (optional)"}</label><input id="sessionPlanned" type="number" min="0" max="1440" value="${session.plannedMinutes || 0}"></div>${mode === "plan" ? "" : `<div class="field"><label>Actual minutes</label><input id="sessionActual" type="number" min="1" max="1440" required value="${session.actualMinutes || 1}"></div>`}</div>${mode === "plan" ? "" : `<div class="field"><label>Was this session planned?</label><select id="sessionWasPlanned"><option value="yes" ${session.planned ? "selected" : ""}>Yes</option><option value="no" ${!session.planned ? "selected" : ""}>No / automatic</option></select></div><div class="field"><label>Did it meet the need?</label><select id="sessionMetNeed"><option value="yes" ${session.metNeed === "yes" ? "selected" : ""}>Yes</option><option value="somewhat" ${session.metNeed === "somewhat" ? "selected" : ""}>Somewhat</option><option value="no" ${session.metNeed === "no" ? "selected" : ""}>No</option></select></div><div class="field"><label>Context tags (optional)</label>${tagsPicker(session.tags)}</div><div class="field"><label>Short reflection (optional)</label><textarea id="sessionNote" placeholder="What did you notice?">${esc(session.note)}</textarea></div>`}<div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">${existing ? "Save changes" : mode === "plan" ? "Start session" : "Save session"}</button></div></form>`, "Session form");
+  const session = existing || { appId: state.apps[0]?.id, date: iso(), reason: "", plannedMinutes: mode === "plan" ? 15 : 0, actualMinutes: 15, planned: mode === "plan", metNeed: "somewhat", tags: [], note: "" };
+  modal(`${modalHead(existing ? "Edit session" : mode === "plan" ? "Start with intention" : "Log a screen-time session", mode === "plan" ? "A reason and a rough time are enough." : "Approximate is okay—keep it quick.")}<form id="sessionForm" data-mode="${mode}" data-id="${existing?.id || ""}"><div class="field"><label>App or website</label><select id="sessionApp" required>${appOptions(session.appId)}</select></div><div class="field"><label>What are you opening it for?</label><input id="sessionReason" value="${esc(session.reason)}" placeholder="Relax, reply to someone, study…"></div><div class="field-grid"><div class="field"><label>${mode === "plan" ? "Intended minutes" : "Planned minutes (optional)"}</label><input id="sessionPlanned" type="number" ${mode !== "plan" && !session.planned ? "disabled" : ""} min="0" max="1440" value="${session.plannedMinutes || 0}"></div>${mode === "plan" ? "" : `<div class="field"><label>Actual minutes</label><input id="sessionActual" type="number" min="1" max="1440" required value="${session.actualMinutes || 1}"></div>`}</div>${mode === "plan" ? "" : `<div class="field"><label>Was this session planned?</label><select id="sessionWasPlanned"><option value="yes" ${session.planned ? "selected" : ""}>Yes</option><option value="no" ${!session.planned ? "selected" : ""}>No / automatic</option></select></div><div class="field"><label>Did it meet the need?</label><select id="sessionMetNeed"><option value="yes" ${session.metNeed === "yes" ? "selected" : ""}>Yes</option><option value="somewhat" ${session.metNeed === "somewhat" ? "selected" : ""}>Somewhat</option><option value="no" ${session.metNeed === "no" ? "selected" : ""}>No</option></select></div><div class="field"><label>Context tags (optional)</label>${tagsPicker(session.tags)}</div><div class="field"><label>Short reflection (optional)</label><textarea id="sessionNote" placeholder="What did you notice?">${esc(session.note)}</textarea></div>`}<div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">${existing ? "Save changes" : mode === "plan" ? "Start session" : "Save session"}</button></div></form>`, "Session form");
 }
 
 function openFinishSession() {
@@ -404,11 +484,11 @@ function openAppDetail(id) {
   const max = Math.max(...days.map((day) => day.minutes), 1);
   const relatedRefs = state.reflections.filter((item) => item.appId === id).slice(-3).reverse();
   const relatedSessions = state.sessions.filter((item) => item.appId === id).slice(-3).reverse();
-  modal(`${modalHead(app.name, `${app.category} · ${fmt(sum(records) / 7)}/day recent average`)}<div class="day-chart">${days.map((day) => `<div class="day-bar ${day.date === iso() ? "today" : ""}"><span>${fmt(day.minutes)}</span><i style="height:${Math.max(5, day.minutes / max * 90)}px;background:${app.color}"></i><span>${prettyDate(day.date).split(",")[0]}</span></div>`).join("")}</div><form id="appForm" data-id="${app.id}" style="margin-top:20px"><div class="field-grid"><div class="field"><label>Name</label><input id="appName" value="${esc(app.name)}" required></div><div class="field"><label>Category</label><select id="appCategory">${CATEGORIES.map((category) => `<option ${app.category === category ? "selected" : ""}>${category}</option>`).join("")}</select></div></div><div class="field"><label>What is this app for?</label><input id="appPurpose" value="${esc(app.purpose || "")}" placeholder="Connection, learning, relaxation…"></div><div class="field"><label>Optional concern</label><textarea id="appConcern" placeholder="A pattern you want to notice">${esc(app.concern || "")}</textarea></div><div class="field"><label>Daily limit or goal in minutes (0 for none)</label><input id="appLimit" type="number" min="0" max="1440" value="${app.limit || 0}"></div><div class="field"><label>Purpose and helpful-use tags</label><div class="filter-bar">${PURPOSE_TAGS.map((tag) => `<button type="button" class="chip ${app.tags.includes(tag) ? "active" : ""}" data-pick-purpose="${tag}">${tag}</button>`).join("")}</div></div><div class="modal-actions"><button type="button" class="btn secondary" data-action="reflect-app" data-id="${app.id}">Reflect</button><button class="btn primary" type="submit">Save app</button></div></form><div class="card soft" style="margin-top:18px"><h3>Recent sessions & reflections</h3>${[...relatedSessions.map((item) => ({ date: item.date, text: `${fmt(item.actualMinutes)} session · ${item.reason || "No reason recorded"}` })), ...relatedRefs.map((item) => ({ date: item.date, text: item.note || item.lookingFor || "Reflection" }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((item) => `<div class="entry-row"><span class="tag">${prettyDate(item.date)}</span><div><small>${esc(item.text)}</small></div><span></span></div>`).join("") || `<p class="sub">No related entries yet.</p>`}</div>`, `${app.name} details`);
+  modal(`${modalHead(app.name, `${app.category} · ${fmt(sum(records) / 7)}/day recent average`)}<div class="day-chart">${days.map((day) => `<div class="day-bar ${day.date === iso() ? "today" : ""}"><span>${fmt(day.minutes)}</span><i style="height:${Math.max(5, day.minutes / max * 90)}px;background:${app.color}"></i><span>${prettyDate(day.date).split(",")[0]}</span></div>`).join("")}</div><form id="appForm" data-id="${app.id}" style="margin-top:20px"><div class="field-grid"><div class="field"><label for="appName">Name</label><input id="appName" value="${esc(app.name)}" required aria-describedby="appNameError"><small id="appNameError" role="alert"></small></div><div class="field"><label>Category</label><select id="appCategory">${CATEGORIES.map((category) => `<option ${app.category === category ? "selected" : ""}>${category}</option>`).join("")}</select></div></div><div class="field"><label>What is this app for?</label><input id="appPurpose" value="${esc(app.purpose || "")}" placeholder="Connection, learning, relaxation…"></div><div class="field"><label>Optional concern</label><textarea id="appConcern" placeholder="A pattern you want to notice">${esc(app.concern || "")}</textarea></div><div class="field"><label>Daily limit or goal in minutes (0 for none)</label><input id="appLimit" type="number" min="0" max="1440" value="${app.limit || 0}"></div><div class="field"><label>Purpose and helpful-use tags</label><div class="filter-bar">${PURPOSE_TAGS.map((tag) => `<button type="button" class="chip ${app.tags.includes(tag) ? "active" : ""}" data-pick-purpose="${tag}">${tag}</button>`).join("")}</div></div><div class="modal-actions"><button type="button" class="btn secondary" data-action="reflect-app" data-id="${app.id}">Reflect</button><button class="btn primary" type="submit">Save app</button></div></form><div class="card soft" style="margin-top:18px"><h3>Recent sessions & reflections</h3>${[...relatedSessions.map((item) => ({ date: item.date, text: `${fmt(item.actualMinutes)} ${sourceLabel(item.source)} session · ${item.reason || "No reason recorded"}` })), ...relatedRefs.map((item) => ({ date: item.date, text: `${sourceLabel(item.source)} reflection · ${item.note || item.lookingFor || "No note recorded"}` }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((item) => `<div class="entry-row"><span class="tag">${prettyDate(item.date)}</span><div><small>${esc(item.text)}</small></div><span></span></div>`).join("") || `<p class="sub">No related entries yet.</p>`}</div>`, `${app.name} details`);
 }
 
 function openAddApp() {
-  modal(`${modalHead("Add an app or website", "You can edit every field later.")}<form id="addAppForm"><div class="field-grid"><div class="field"><label>Name</label><input id="newAppName" required placeholder="App or website"></div><div class="field"><label>Category</label><select id="newAppCategory">${CATEGORIES.map((category) => `<option>${category}</option>`).join("")}</select></div></div><div class="field"><label>Purpose</label><input id="newAppPurpose" placeholder="What do you use it for?"></div><div class="field"><label>Daily limit (optional)</label><input id="newAppLimit" type="number" min="0" max="1440" value="0"></div><div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">Add app</button></div></form>`, "Add app");
+  modal(`${modalHead("Add an app or website", "You can edit every field later.")}<form id="addAppForm"><div class="field-grid"><div class="field"><label for="newAppName">Name</label><input id="newAppName" required aria-describedby="newAppNameError" placeholder="App or website"><small id="newAppNameError" role="alert"></small></div><div class="field"><label>Category</label><select id="newAppCategory">${CATEGORIES.map((category) => `<option>${category}</option>`).join("")}</select></div></div><div class="field"><label>Purpose</label><input id="newAppPurpose" placeholder="What do you use it for?"></div><div class="field"><label>Daily limit (optional)</label><input id="newAppLimit" type="number" min="0" max="1440" value="0"></div><div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">Add app</button></div></form>`, "Add app");
 }
 
 function openExperiment(existing = null) {
@@ -499,7 +579,7 @@ async function loadExistingProfile() {
     const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } });
     const payload = await response.json();
     if (!payload.state) { accountMessage("No saved profile was found for that email. Check the address or create a new profile."); return; }
-    signedInEmail = email; localStorage.setItem(AUTH_KEY, email); state = migrateLegacy(payload.state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); lastSynced = JSON.stringify(state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
+    signedInEmail = email; localStorage.setItem(AUTH_KEY, email); acceptSavedProfile(payload.state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
   } catch { accountMessage("Sign-in needs the account server. Run python3 server.py, then try again."); }
 }
 
@@ -521,6 +601,26 @@ async function beginSignup() {
   } catch { finishSignup(name, email, true); }
 }
 
+async function signOut(button) {
+  button.disabled = true;
+  clearTimeout(syncTimer);
+  while (hasPendingSave()) {
+    if (!await syncBackend()) {
+      button.disabled = false;
+      toast("Reconnect to save your changes before signing out.");
+      return;
+    }
+  }
+  signedInEmail = "";
+  localStorage.removeItem(AUTH_KEY);
+  localStorage.removeItem(STORAGE_KEY);
+  state = emptyState();
+  onboardingDraft = null;
+  onboardingStep = 0;
+  lastSynced = "";
+  render();
+}
+
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
@@ -535,7 +635,7 @@ document.addEventListener("click", (event) => {
   const action = button.dataset.action;
   if (action === "load-profile") { loadExistingProfile(); return; }
   if (action === "add-survey-app") { addSurveyApp(); return; }
-  if (action === "sign-out") { clearTimeout(syncTimer); signedInEmail = ""; localStorage.removeItem(AUTH_KEY); localStorage.removeItem(STORAGE_KEY); state = emptyState(); state.user = { name: "", email: "", weekStartsOn: 1 }; state.onboarding.completed = false; onboardingDraft = null; onboardingStep = 0; lastSynced = ""; render(); return; }
+  if (action === "sign-out") { signOut(button); return; }
   if (action === "onboard-back") { onboardingStep = Math.max(0, onboardingStep - 1); openOnboarding(); return; }
   if (action === "onboard-next") {
     if (onboardingStep === 0) { beginSignup(); return; }
@@ -552,7 +652,16 @@ document.addEventListener("click", (event) => {
   if (button.dataset.pickTag) button.classList.toggle("active");
   if (button.dataset.pickPurpose) button.classList.toggle("active");
   if (button.dataset.pickApp) button.classList.toggle("active");
-  if (button.dataset.journalKind) { journalKind = button.dataset.journalKind; render(); }
+  if (button.dataset.journalKind) {
+    journalKind = button.dataset.journalKind;
+    $$("[data-journal-kind]").forEach((chip) => {
+      const selected = chip.dataset.journalKind === journalKind;
+      chip.classList.toggle("active", selected);
+      chip.setAttribute("aria-pressed", String(selected));
+    });
+    updateJournalResults();
+    return;
+  }
   if (action === "open-checkin" || action === "daily-reflection") openReflection();
   if (action === "skip-prompt") toast("Prompt skipped—come back whenever it is useful.");
   if (action === "plan-session") openSessionForm("plan");
@@ -573,8 +682,8 @@ document.addEventListener("click", (event) => {
   if (action === "experiment-decision") { const experiment = state.experiments.find((item) => item.id === button.dataset.id); experiment.status = button.dataset.decision === "keep" ? "kept" : "stopped"; save(`Experiment ${experiment.status}`); closeModal(); render(); }
   if (action === "start-pause") openPauseTimer(button.dataset.id);
   if (action === "export-data") exportData();
-  if (action === "remove-sample") confirmAction("Remove all sample usage?", "User-entered sessions, reflections, apps, and experiments will remain.", "remove-sample");
-  if (action === "clear-all") confirmAction("Clear all saved data?", "Usage, sessions, reflections, experiments, and reviews will be removed. Apps remain as an empty starting point.", "clear-all");
+  if (action === "remove-sample") confirmAction("Remove all sample records?", "User-entered sessions, reflections, apps, and experiments will remain.", "remove-sample");
+  if (action === "clear-all") confirmAction("Clear saved activity?", "Usage, sessions, reflections, experiments, and reviews will be removed. Your profile and app settings are kept.", "clear-all");
   if (button.dataset.confirmAction) executeConfirmed(button.dataset.confirmAction, button.dataset.id, button.dataset.kind);
 });
 
@@ -588,9 +697,29 @@ document.addEventListener("input", (event) => {
     const query = event.target.value.toLowerCase();
     $$('[data-app-search]').forEach((row) => row.classList.toggle("hidden", !row.dataset.appSearch.includes(query)));
   }
-  if (event.target.id === "journalSearch") { journalSearch = event.target.value.toLowerCase(); clearTimeout(event.target._timer); event.target._timer = setTimeout(render, 180); }
+  if (event.target.id === "journalSearch") {
+    journalSearch = event.target.value.toLowerCase();
+    updateJournalResults();
+  }
+  if (event.target.id === "newAppName" || event.target.id === "appName") {
+    event.target.removeAttribute("aria-invalid");
+    $(`#${event.target.id}Error`).textContent = "";
+  }
 });
-document.addEventListener("change", (event) => { if (event.target.id === "journalApp") { journalApp = event.target.value; render(); } });
+document.addEventListener("change", (event) => {
+  if (event.target.id === "journalApp") {
+    journalApp = event.target.value;
+    updateJournalResults();
+  }
+  if (event.target.id === "sessionWasPlanned") {
+    const minutes = $("#sessionPlanned");
+    minutes.disabled = event.target.value !== "yes";
+    if (minutes.disabled) minutes.value = "0";
+  }
+});
+document.addEventListener("invalid", (event) => {
+  if (event.target.id === "newAppName" || event.target.id === "appName") appNameValue(event.target);
+}, true);
 document.addEventListener("keydown", (event) => { if (event.key === "Escape" && $("#modalRoot").children.length) closeModal(); });
 
 document.addEventListener("submit", (event) => {
@@ -616,7 +745,8 @@ function saveSessionForm(form) {
     save("Intentional session started"); closeModal(); render(); return;
   }
   const existing = state.sessions.find((item) => item.id === form.dataset.id);
-  const session = { id: existing?.id || uid("session"), appId: $("#sessionApp").value, date: existing?.date || iso(), reason: $("#sessionReason").value.trim(), plannedMinutes: Number($("#sessionPlanned").value) || 0, actualMinutes: Number($("#sessionActual").value) || 1, planned: $("#sessionWasPlanned").value === "yes", metNeed: $("#sessionMetNeed").value, tags: selectedTags("[data-pick-tag]"), note: $("#sessionNote").value.trim(), source: "user-entered" };
+  const planned = $("#sessionWasPlanned").value === "yes";
+  const session = { id: existing?.id || uid("session"), appId: $("#sessionApp").value, date: existing?.date || iso(), reason: $("#sessionReason").value.trim(), plannedMinutes: planned ? Number($("#sessionPlanned").value) || 0 : 0, actualMinutes: Number($("#sessionActual").value) || 1, planned, metNeed: $("#sessionMetNeed").value, tags: selectedTags("[data-pick-tag]"), note: $("#sessionNote").value.trim(), source: existing?.source || "user-entered" };
   if (existing) {
     Object.assign(existing, session);
     const usageRecord = state.usage.find((item) => item.sessionId === session.id);
@@ -634,16 +764,29 @@ function finishSessionForm() {
 }
 function saveReflectionForm(form) {
   const existing = state.reflections.find((item) => item.id === form.dataset.id);
-  const reflection = { id: existing?.id || uid("reflection"), type: existing?.type || "daily", date: existing?.date || iso(), appId: $("#reflectionApp").value, unexpected: $("#reflectionUnexpected").value.trim(), lookingFor: $("#reflectionLooking").value.trim(), metNeed: $("#reflectionMet").value, intentional: $("#reflectionIntentional").value, smallChange: $("#reflectionChange").value.trim(), note: $("#reflectionNote").value.trim(), tags: selectedTags("[data-pick-tag]"), source: "user-entered" };
+  const reflection = { ...existing, id: existing?.id || uid("reflection"), type: existing?.type || "daily", date: existing?.date || iso(), appId: $("#reflectionApp").value, unexpected: $("#reflectionUnexpected").value.trim(), lookingFor: $("#reflectionLooking").value.trim(), metNeed: $("#reflectionMet").value, intentional: $("#reflectionIntentional").value, smallChange: $("#reflectionChange").value.trim(), note: $("#reflectionNote").value.trim(), tags: selectedTags("[data-pick-tag]"), source: existing?.source || "user-entered" };
   if (existing) Object.assign(existing, reflection); else state.reflections.push(reflection);
   save(existing ? "Reflection updated" : "Reflection saved"); closeModal(); currentView = "journal"; render();
 }
+function appNameValue(input) {
+  const name = input.value.trim();
+  if (!name) {
+    input.setAttribute("aria-invalid", "true");
+    $(`#${input.id}Error`).textContent = "Enter an app or website name.";
+    input.focus();
+  }
+  return name;
+}
 function saveAppForm(form) {
-  const app = appById(form.dataset.id); app.name = $("#appName").value.trim(); app.category = $("#appCategory").value; app.purpose = $("#appPurpose").value.trim(); app.concern = $("#appConcern").value.trim(); app.limit = Number($("#appLimit").value) || 0; app.tags = selectedTags("[data-pick-purpose]"); save("App settings saved"); closeModal(); render();
+  const name = appNameValue($("#appName"));
+  if (!name) return;
+  const app = appById(form.dataset.id); app.name = name; app.category = $("#appCategory").value; app.purpose = $("#appPurpose").value.trim(); app.concern = $("#appConcern").value.trim(); app.limit = Number($("#appLimit").value) || 0; app.tags = selectedTags("[data-pick-purpose]"); save("App settings saved"); closeModal(); render();
 }
 function saveNewApp() {
-  const name = $("#newAppName").value.trim(); const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}-${Math.random().toString(36).slice(2, 5)}`;
-  state.apps.push({ id, name, category: $("#newAppCategory").value, icon: name[0].toUpperCase(), color: COLORS[state.apps.length % COLORS.length], purpose: $("#newAppPurpose").value.trim(), concern: "", tags: [], limit: Number($("#newAppLimit").value) || 0 }); save("App added"); closeModal(); render();
+  const name = appNameValue($("#newAppName"));
+  if (!name) return;
+  const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}-${Math.random().toString(36).slice(2, 5)}`;
+  state.apps.push({ id, name, category: $("#newAppCategory").value, icon: [...name][0].toUpperCase(), color: COLORS[state.apps.length % COLORS.length], purpose: $("#newAppPurpose").value.trim(), concern: "", tags: [], limit: Number($("#newAppLimit").value) || 0 }); save("App added"); closeModal(); render();
 }
 function saveExperimentForm(form) {
   const existing = state.experiments.find((item) => item.id === form.dataset.id);
@@ -658,8 +801,21 @@ function saveWeeklyReview() { state.weeklyReviews.push({ id: uid("review"), date
 function maybeShowLimit(appId) { const app = appById(appId); const used = todayUsage(appId); if (app.limit > 0 && used >= app.limit) setTimeout(() => openGentlePause(appId, used, app.limit), 120); }
 function executeConfirmed(action, id, kind) {
   if (action === "delete-record") { if (kind === "session") { state.sessions = state.sessions.filter((item) => item.id !== id); state.usage = state.usage.filter((item) => item.sessionId !== id); } else state.reflections = state.reflections.filter((item) => item.id !== id); save("Entry deleted"); }
-  if (action === "remove-sample") { state.usage = state.usage.filter((record) => record.source !== "simulated"); state.meta.sampleData = false; save("Sample usage removed"); }
-  if (action === "clear-all") { state = emptyState(); save("Saved data cleared"); }
+  if (action === "remove-sample") {
+    for (const collection of ["usage", "sessions", "reflections"]) {
+      state[collection] = state[collection].filter((record) => !isSample(record, collection));
+    }
+    state.meta.sampleData = false;
+    save("Sample records removed");
+  }
+  if (action === "clear-all") {
+    for (const collection of ["usage", "sessions", "reflections", "experiments", "dailyReflections", "weeklyReviews", "dailyGoals"]) {
+      state[collection] = [];
+    }
+    state.activeSession = null;
+    state.meta.sampleData = false;
+    save("Saved activity cleared");
+  }
   closeModal(); render();
 }
 function exportData() {
@@ -668,4 +824,5 @@ function exportData() {
 
 render();
 hydrate();
+window.addEventListener("online", hydrate);
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
