@@ -14,7 +14,7 @@ Open <http://localhost:8000>. The Python standard-library server serves the web 
 
 ## Use the app
 
-1. On the welcome page, enter a name and email and choose **Sign up & continue**. For an existing profile on this same server, choose **Sign in to an existing profile** and enter its email.
+1. On the welcome page, enter a name, email, and password and choose **Create account**. For an existing account, enter its email and password and choose **Sign in**.
 2. Choose the life areas you want to improve.
 3. Search the app list, or type any app or website name and choose **Add**. Select the apps you want to approach more intentionally.
 4. Pick a daily time-back target, the moments that are hardest, and a comfortable practice size.
@@ -28,9 +28,9 @@ Daily actions are selected by simple, inspectable rules using the person’s sel
 
 ## Data and accounts
 
-The server stores full state separately by normalized email, including app settings, survey choices, usage, sessions, reflections, daily goals, experiments, and weekly reviews. Sign-in restores that profile on the same running server. Email is a profile key, not secure authentication: there is no password, email verification, or cross-device cloud service. Do not expose this classroom server to the public internet.
+The server stores full state separately by normalized email, including app settings, survey choices, usage, sessions, reflections, daily goals, experiments, and weekly reviews. Sign-in restores that profile on any device using the same server. The server operator can enroll a legacy profile or reset an account password from the terminal.
 
-Without the server, a new sign-up can continue in browser storage. That local profile will not be available on another browser or device. The server must be running for server-backed profile sign-in.
+Sign-up and sign-in require a server connection. A previously signed-in browser can continue offline and sync pending changes when the connection returns.
 
 ## iPhone
 

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "kaizen-shell-";
-const CACHE = `${CACHE_PREFIX}v4`;
+const CACHE = `${CACHE_PREFIX}v5`;
 const SHELL = [
   "./", "index.html", "kaizen.css", "nature.css", "app.js", "manifest.webmanifest",
   "assets/pip-panda.png", "assets/kaizen-icon-192.png", "assets/kaizen-icon-512.png"

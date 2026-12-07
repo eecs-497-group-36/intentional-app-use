@@ -12,7 +12,7 @@ const storageKey = "kaizen_screen_time_v4";
 const pendingKey = "kaizen_pending_profile";
 
 function boot({ local, remote, offline = false, pending = false } = {}) {
-  const storage = new Map([["kaizen_signed_in_email", email]]);
+  const storage = new Map([["kaizen_authenticated_email", email]]);
   if (local !== undefined) storage.set(storageKey, JSON.stringify(local));
   if (pending) storage.set(pendingKey, email);
   const handlers = new Map();

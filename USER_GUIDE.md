@@ -106,7 +106,7 @@ Clearing everything requires confirmation. Apps remain as an empty starting poin
 
 When started with `python3 server.py`, changes are stored in local SQLite and cached in the browser. If the backend is unavailable, the browser continues with local-only storage.
 
-Each email receives a separate local SQLite profile. Use **Sign in to an existing profile** on the welcome screen to reload that profile on the same computer and server. This is not a secure online account: email addresses are not verified, there are no passwords, and profiles do not sync to another device.
+Each account has its own saved profile. Enter your email and password and select **Sign in** to load it on any device connected to the same Kaizen server. If you used the earlier email-only version or forgot your password, contact the server operator.
 
 During setup, choose the apps you want to use more intentionally, the amount of time you would like back, the life areas that matter, difficult moments, and a comfortable challenge size. These answers determine the app, context, theme, and size of the daily practice shown on Today.
 

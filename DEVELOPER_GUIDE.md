@@ -179,6 +179,9 @@ When adding user-controlled text to generated HTML, always pass it through `esc(
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Service and schema health |
+| `POST` | `/api/signup` | Create an account and issue a session cookie |
+| `POST` | `/api/login` | Verify credentials and issue a session cookie |
+| `POST` | `/api/logout` | Revoke the browser session |
 | `GET` | `/api/state` | Current state, revision, and update time |
 | `PUT` | `/api/state` | Validate and save complete state |
 | `POST` | `/api/reset` | Delete persisted server state |
@@ -190,11 +193,14 @@ The server:
 - Binds to `127.0.0.1` by default
 - Limits JSON requests to 5 MB
 - Supports legacy v3 and current v4 validation
+- Serves only the listed application shell assets
 - Uses SQLite WAL mode and a lock around writes
 - Adds CSP, frame, referrer, and MIME-sniffing headers
 - Persists a revision number and audit event per save
 
-SQLite state is separated by the `X-Kaizen-Profile` email header. This supports multiple returning profiles for a local classroom demo, but the email is not verified and there is no password, production authentication, authorization, cloud sync, or conflict resolution. It must not be exposed directly to the public internet.
+All data routes resolve the profile from a server-issued session cookie, and the server stores salted PBKDF2 password hashes and session token digests. Cookies expire after 30 days and are revoked by sign-out or an operator password reset. Membership in the database predates authentication for legacy profiles, so an operator must verify ownership and enroll those profiles using `python3 server.py --set-password EMAIL`.
+
+Use `--secure-cookies` behind an HTTPS reverse proxy that preserves the original Host header. Keep the Python listener private and use a persistent database path. Email verification, self-service recovery, and cross-device conflict resolution are outside the current implementation.
 
 ## Adding features
 

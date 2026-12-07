@@ -1,7 +1,7 @@
 "use strict";
 
 const STORAGE_KEY = "kaizen_screen_time_v4";
-const AUTH_KEY = "kaizen_signed_in_email";
+const AUTH_KEY = "kaizen_authenticated_email";
 const PENDING_KEY = "kaizen_pending_profile";
 const COLORS = ["#5968d8", "#3fa985", "#ec8c68", "#9471cf", "#d29b35", "#4d8bc8"];
 const CATEGORIES = ["Social", "Entertainment", "Learning", "Productivity", "Communication", "News", "Other"];
@@ -132,7 +132,7 @@ try {
   console.info("Could not read the local profile snapshot.", error);
 }
 if (!state) {
-  localStorage.removeItem(PENDING_KEY);
+  if (signedInEmail) localStorage.removeItem(PENDING_KEY);
   state = emptyState();
 }
 if (signedInEmail) state.user.email ||= signedInEmail;
@@ -162,7 +162,9 @@ function save(message) {
   scheduleSync();
   if (message) toast(message);
 }
-function profileHeaders(extra = {}) { return { ...extra, ...(signedInEmail ? { "X-Kaizen-Profile": signedInEmail } : {}) }; }
+function stateHeaders(extra = {}) {
+  return { ...extra, "X-Kaizen-Expected-Account": signedInEmail };
+}
 function scheduleSync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncBackend, 350);
@@ -178,7 +180,11 @@ async function syncBackend() {
   setSyncStatus("saving");
   syncRequest = (async () => {
     try {
-      const response = await fetch("/api/state", { method: "PUT", headers: profileHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ state }) });
+      const response = await fetch("/api/state", { method: "PUT", headers: stateHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ state }) });
+      if ([401, 409].includes(response.status)) {
+        lockAccount("Sign in again to sync your saved changes.");
+        return false;
+      }
       if (!response.ok) throw new Error(`Save failed: ${response.status}`);
       if (signedInEmail === email) {
         lastSynced = encoded;
@@ -210,7 +216,12 @@ async function hydrate() {
   const email = signedInEmail;
   const initialState = JSON.stringify(state);
   try {
-    const response = await fetch("/api/state", { headers: profileHeaders({ Accept: "application/json" }) });
+    const response = await fetch("/api/state", { headers: stateHeaders({ Accept: "application/json" }) });
+    if (signedInEmail !== email) return;
+    if ([401, 409].includes(response.status)) {
+      lockAccount("Sign in again to continue.");
+      return;
+    }
     if (!response.ok) throw new Error(`Load failed: ${response.status}`);
     const payload = await response.json();
     if (signedInEmail !== email || hasPendingSave() || JSON.stringify(state) !== initialState) return;
@@ -249,7 +260,7 @@ function accountMessage(message, kind = "error") {
 async function checkAccountServer() {
   const node = $("#accountStatus"); if (!node) return;
   try { const response = await fetch("/api/health", { cache: "no-store" }); if (!response.ok) throw new Error(); node.innerHTML = `<i></i> Account storage connected`; node.className = "account-status online"; }
-  catch { node.innerHTML = `<i></i> Offline · new profiles stay in this browser`; node.className = "account-status offline"; }
+  catch { node.innerHTML = `<i></i> Offline · connect to sign in or create an account`; node.className = "account-status offline"; }
 }
 function appIcon(app, size = "") { return `<div class="app-icon ${size}" style="background:${esc(app.color)}">${esc(app.icon)}</div>`; }
 const sourceLabel = (source) => source === "simulated" ? "sample" : "user-entered";
@@ -263,7 +274,10 @@ function render() {
   if (currentView === "insights") $("#app > section > .stack")?.insertAdjacentHTML("afterbegin", renderProgressReport());
   $$(".tab-bar button").forEach((button) => button.classList.toggle("active", button.dataset.view === currentView));
   setSyncStatus(hasPendingSave() || !lastSynced ? "local" : "synced");
-  if (!state.onboarding?.completed && !$(".onboarding")) setTimeout(openOnboarding, 0);
+  if (!state.onboarding?.completed && !$(".onboarding")) {
+    onboardingStep = 1;
+    setTimeout(openOnboarding, 0);
+  }
 }
 
 function todaysGoal() {
@@ -536,9 +550,17 @@ function confirmAction(title, body, action, id = "", kind = "") {
 
 function openOnboarding(reset = false) {
   if (reset || !onboardingDraft) onboardingDraft = { name: state.user.name || "", email: state.user.email || "", focusAreas: [...(state.onboarding?.focusAreas || [])], targetAppIds: [...(state.onboarding?.targetAppIds || [])], timeBackMinutes: state.onboarding?.timeBackMinutes || 30, moments: [...(state.onboarding?.moments || [])], pace: state.onboarding?.pace || "gentle", tone: state.onboarding?.tone || "encouraging" };
-  if (reset) onboardingStep = 0;
+  if (reset) onboardingStep = 1;
   const steps = [
-    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Create your Kaizen profile.</h1><p>Sign up to shape a personal screen-time practice, or sign in to continue a journal already stored on this server.</p><span id="accountStatus" class="account-status"><i></i> Checking account storage…</span></div><div class="field"><label>What should we call you?</label><input id="onboardName" value="${esc(onboardingDraft.name)}" required placeholder="Your first name"></div><div class="field"><label>Email</label><input id="onboardEmail" type="email" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div><button class="btn secondary block" type="button" data-action="load-profile">Sign in to an existing profile</button><p id="accountMessage" class="account-message" aria-live="polite"></p><p class="privacy-note">This classroom prototype stores a separate SQLite profile under your email on this server. It has no password or email verification, so it is not production authentication.</p>`,
+    `<div class="onboard-hero"><span class="onboard-kanji">改善</span><h1>Welcome to Kaizen</h1><span id="accountStatus" class="account-status"><i></i> Checking account storage…</span></div>
+      <form id="accountForm">
+        <div class="field"><label for="onboardName">Name (for new accounts)</label><input id="onboardName" autocomplete="name" value="${esc(onboardingDraft.name)}" placeholder="Your first name"></div>
+        <div class="field"><label for="onboardEmail">Email</label><input id="onboardEmail" type="email" autocomplete="username" maxlength="254" value="${esc(onboardingDraft.email)}" required placeholder="you@example.com"></div>
+        <div class="field"><label for="onboardPassword">Password</label><input id="onboardPassword" type="password" autocomplete="current-password" minlength="12" maxlength="256" required></div>
+        <p id="accountMessage" class="account-message" aria-live="polite"></p>
+        <button class="btn primary block" type="submit" value="login">Sign in</button>
+        <button class="btn secondary block" type="submit" value="signup">Create account</button>
+      </form>`,
     `${pandaMessage("What would feel better?", "Choose all that matter. There is no ideal answer.")}<div class="survey-grid">${[["focus","Focus without distraction","深"],["sleep","Rest and sleep","眠"],["connection","Meaningful connection","結"],["presence","Be more present","今"],["mood","Handle stress or boredom","心"],["time","Use time intentionally","時"]].map(([value,label,mark])=>`<button type="button" class="survey-choice ${onboardingDraft.focusAreas.includes(value)?"selected":""}" data-survey="focusAreas" data-value="${value}"><b>${mark}</b><span>${label}</span></button>`).join("")}</div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">選</span><h1>Where do you want time back?</h1><p>Search for any app or website, or type a name to add it. Select every one you want to use more intentionally.</p></div><div class="field"><label>Find or add an app or website</label><input id="surveyAppSearch" type="search" placeholder="Search apps, websites, or type a name…" autocomplete="off"></div><div class="survey-add-row"><button type="button" class="btn secondary" data-action="add-survey-app">＋ Add <span id="surveyTypedName">an app</span></button><small>Any app or website name works.</small></div><div class="app-pick-grid">${state.apps.map((app)=>`<button type="button" class="app-pick ${onboardingDraft.targetAppIds.includes(app.id)?"selected":""}" data-survey="targetAppIds" data-value="${app.id}" data-survey-app-name="${esc(app.name.toLowerCase())}">${appIcon(app)}<span>${esc(app.name)}</span><i>${onboardingDraft.targetAppIds.includes(app.id)?"✓":"＋"}</i></button>`).join("")}</div><div class="field survey-time"><label>How much time would you like back each day?</label><div class="choice-grid">${[15,30,60,90].map((minutes)=>`<button type="button" class="choice ${onboardingDraft.timeBackMinutes===minutes?"selected":""}" data-survey="timeBackMinutes" data-value="${minutes}">${fmt(minutes)}</button>`).join("")}</div></div>`,
     `<div class="onboard-hero compact"><span class="onboard-kanji">間</span><h1>When is it hardest to choose?</h1><p>Select the moments when screen time most often drifts from your intention.</p></div><div class="survey-list">${[["morning","First thing in the morning"],["focus","While studying or working"],["breaks","During short breaks"],["social","When I feel disconnected"],["stress","When stressed or bored"],["night","Late at night"]].map(([value,label])=>`<button type="button" class="survey-row ${onboardingDraft.moments.includes(value)?"selected":""}" data-survey="moments" data-value="${value}"><span>${label}</span><i>${onboardingDraft.moments.includes(value)?"✓":"＋"}</i></button>`).join("")}</div>`,
@@ -546,7 +568,7 @@ function openOnboarding(reset = false) {
     `<div class="onboard-hero"><span class="onboard-kanji">始</span><h1>Your practice is ready.</h1><p>Each day Kaizen will offer one different, optional action based on your focus, chosen apps, and desired time back.</p></div><div class="onboard-summary"><span>${onboardingDraft.focusAreas.length || 1} focus areas</span><span>${onboardingDraft.targetAppIds.length} selected apps</span><span>${fmt(onboardingDraft.timeBackMinutes)} back each day</span><span>${esc(onboardingDraft.pace)} pace</span></div>`
   ];
   const progress = Array.from({length:steps.length},(_,i)=>`<i class="${i<=onboardingStep?"active":""}"></i>`).join("");
-  $("#modalRoot").innerHTML = `<div class="onboarding" role="dialog" aria-modal="true" aria-label="Set up Kaizen"><section class="onboarding-sheet"><div class="onboard-progress">${progress}</div><div class="onboard-body">${steps[onboardingStep]}</div><div class="onboard-actions">${onboardingStep?`<button class="btn secondary" data-action="onboard-back">Back</button>`:"<span></span>"}<button class="btn primary" data-action="onboard-next">${onboardingStep===steps.length-1?"Begin with Kaizen":onboardingStep===0?"Sign up & continue":"Continue"}</button></div></section></div>`;
+  $("#modalRoot").innerHTML = `<div class="onboarding" role="dialog" aria-modal="true" aria-label="Set up Kaizen"><section class="onboarding-sheet"><div class="onboard-progress">${progress}</div><div class="onboard-body">${steps[onboardingStep]}</div>${onboardingStep ? `<div class="onboard-actions">${onboardingStep > 1 ? '<button class="btn secondary" data-action="onboard-back">Back</button>' : "<span></span>"}<button class="btn primary" data-action="onboard-next">${onboardingStep === steps.length - 1 ? "Begin with Kaizen" : "Continue"}</button></div>` : ""}</section></div>`;
   if (onboardingStep === 0) checkAccountServer();
 }
 
@@ -572,33 +594,82 @@ function addSurveyApp() {
   toast(`${app.name} added to your selection`);
 }
 
-async function loadExistingProfile() {
-  const emailInput = $("#onboardEmail"); const email = emailInput?.value.trim().toLowerCase();
-  if (!email || !emailInput.checkValidity()) { emailInput?.reportValidity(); return; }
+function lockAccount(message = "") {
+  clearTimeout(syncTimer);
+  signedInEmail = "";
+  localStorage.removeItem(AUTH_KEY);
+  state = emptyState();
+  onboardingDraft = null;
+  onboardingStep = 0;
+  lastSynced = "";
+  closeModal();
+  openOnboarding();
+  render();
+  if (message) accountMessage(message);
+}
+
+async function authenticate(form, signup) {
+  const email = $("#onboardEmail").value.trim().toLowerCase();
+  const name = $("#onboardName").value.trim();
+  const passwordInput = $("#onboardPassword");
+  const pendingEmail = localStorage.getItem(PENDING_KEY);
+  if (pendingEmail && pendingEmail !== email) {
+    accountMessage("Sign in to the account with unsynced changes first.");
+    return;
+  }
+  if (signup && !name) {
+    $("#onboardName").focus();
+    accountMessage("Enter your name to create an account.");
+    return;
+  }
+  const buttons = $$('button[type="submit"]', form);
+  buttons.forEach((button) => { button.disabled = true; });
   try {
-    const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } });
+    const response = await fetch(signup ? "/api/signup" : "/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: passwordInput.value })
+    });
     const payload = await response.json();
-    if (!payload.state) { accountMessage("No saved profile was found for that email. Check the address or create a new profile."); return; }
-    signedInEmail = email; localStorage.setItem(AUTH_KEY, email); acceptSavedProfile(payload.state); onboardingDraft = null; closeModal(); render(); toast(`Welcome back, ${state.user.name}`);
-  } catch { accountMessage("Sign-in needs the account server. Run python3 server.py, then try again."); }
-}
-
-function finishSignup(name, email, offline = false) {
-  onboardingDraft.name = name; onboardingDraft.email = email; signedInEmail = email; localStorage.setItem(AUTH_KEY, email);
-  state = emptyState(); state.user = { name, email, weekStartsOn: 1 }; state.onboarding.completed = false; localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  onboardingStep = 1; openOnboarding(); if (offline) toast("Offline profile created—changes will sync when the server returns");
-}
-
-async function beginSignup() {
-  const nameInput = $("#onboardName"); const emailInput = $("#onboardEmail");
-  const name = nameInput?.value.trim(); const email = emailInput?.value.trim().toLowerCase();
-  if (!name) { nameInput?.focus(); toast("Enter your name to continue"); return; }
-  if (!email || !emailInput.checkValidity()) { emailInput?.reportValidity(); return; }
-  try {
-    const response = await fetch("/api/state", { headers: { Accept: "application/json", "X-Kaizen-Profile": email } }); const payload = await response.json();
-    if (payload.state) { accountMessage("A profile already exists for this email. Choose Sign in to continue it."); return; }
-    finishSignup(name, email);
-  } catch { finishSignup(name, email, true); }
+    if (!response.ok) {
+      accountMessage(payload.error?.message || "Account sign-in is unavailable.");
+      return;
+    }
+    let pendingSnapshot;
+    if (pendingEmail === email) {
+      try {
+        const snapshot = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (snapshot?.user?.email === email) pendingSnapshot = migrateLegacy(snapshot);
+      } catch (error) {
+        console.info("Could not recover pending changes.", error);
+      }
+      if (!pendingSnapshot) localStorage.removeItem(PENDING_KEY);
+    }
+    signedInEmail = payload.email;
+    localStorage.setItem(AUTH_KEY, signedInEmail);
+    passwordInput.value = "";
+    onboardingDraft = null;
+    if (pendingSnapshot) {
+      state = pendingSnapshot;
+      scheduleSync();
+    } else if (payload.state) {
+      acceptSavedProfile(payload.state);
+    } else {
+      state = emptyState();
+      state.user = { name: name || email.split("@")[0], email: signedInEmail, weekStartsOn: 1 };
+      save();
+    }
+    closeModal();
+    if (!state.onboarding.completed) {
+      onboardingStep = 1;
+      openOnboarding();
+    }
+    render();
+  } catch {
+    accountMessage("Connect to the Kaizen server and try again.");
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
 }
 
 async function signOut(button) {
@@ -607,18 +678,19 @@ async function signOut(button) {
   while (hasPendingSave()) {
     if (!await syncBackend()) {
       button.disabled = false;
-      toast("Reconnect to save your changes before signing out.");
+      if (signedInEmail) toast("Reconnect to save your changes before signing out.");
       return;
     }
   }
-  signedInEmail = "";
-  localStorage.removeItem(AUTH_KEY);
-  localStorage.removeItem(STORAGE_KEY);
-  state = emptyState();
-  onboardingDraft = null;
-  onboardingStep = 0;
-  lastSynced = "";
-  render();
+  try {
+    const response = await fetch("/api/logout", { method: "POST" });
+    if (!response.ok) throw new Error("Sign-out failed.");
+    lockAccount();
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    button.disabled = false;
+    toast("Reconnect to sign out.");
+  }
 }
 
 document.addEventListener("click", (event) => {
@@ -633,12 +705,10 @@ document.addEventListener("click", (event) => {
   }
   if (button.dataset.view) { currentView = button.dataset.view; history.replaceState(null, "", `#${currentView}`); closeModal(); render(); $("#app").focus(); return; }
   const action = button.dataset.action;
-  if (action === "load-profile") { loadExistingProfile(); return; }
   if (action === "add-survey-app") { addSurveyApp(); return; }
   if (action === "sign-out") { signOut(button); return; }
-  if (action === "onboard-back") { onboardingStep = Math.max(0, onboardingStep - 1); openOnboarding(); return; }
+  if (action === "onboard-back") { onboardingStep = Math.max(1, onboardingStep - 1); openOnboarding(); return; }
   if (action === "onboard-next") {
-    if (onboardingStep === 0) { beginSignup(); return; }
     if (onboardingStep === 1 && !onboardingDraft.focusAreas.length) { toast("Choose at least one focus area"); return; }
     if (onboardingStep === 2 && !onboardingDraft.targetAppIds.length) { toast("Choose at least one app to focus on"); return; }
     if (onboardingStep < 5) { onboardingStep += 1; openOnboarding(); return; }
@@ -647,7 +717,7 @@ document.addEventListener("click", (event) => {
   if (action === "complete-goal") { saveGoalStatus("tried"); return; }
   if (action === "skip-goal") { saveGoalStatus("skipped"); return; }
   if (action === "goal-feedback") { const goal = todaysGoal(); modal(`${modalHead("Today’s small practice")}<p class="sub">${esc(goal.text)}</p><form id="goalFeedbackForm"><div class="field"><label>How did it feel?</label><select id="goalFeeling"><option value="helpful">Helpful</option><option value="neutral">Neutral</option><option value="difficult">Difficult</option><option value="not-tried">I did not try it</option></select></div><div class="field"><label>Optional note</label><textarea id="goalNote" placeholder="One sentence is enough"></textarea></div><div class="modal-actions"><button class="btn primary" type="submit">Save check-in</button></div></form>`, "Daily goal feedback"); return; }
-  if (action === "retake-survey") { onboardingStep = 0; openOnboarding(true); return; }
+  if (action === "retake-survey") { openOnboarding(true); return; }
   if (button.hasAttribute("data-close")) closeModal();
   if (button.dataset.pickTag) button.classList.toggle("active");
   if (button.dataset.pickPurpose) button.classList.toggle("active");
@@ -720,11 +790,12 @@ document.addEventListener("change", (event) => {
 document.addEventListener("invalid", (event) => {
   if (event.target.id === "newAppName" || event.target.id === "appName") appNameValue(event.target);
 }, true);
-document.addEventListener("keydown", (event) => { if (event.key === "Escape" && $("#modalRoot").children.length) closeModal(); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$(".onboarding") && $("#modalRoot").children.length) closeModal(); });
 
 document.addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.target;
+  if (form.id === "accountForm") { authenticate(form, event.submitter?.value === "signup"); return; }
   if (form.id === "sessionForm") saveSessionForm(form);
   if (form.id === "finishSessionForm") finishSessionForm();
   if (form.id === "reflectionForm") saveReflectionForm(form);
